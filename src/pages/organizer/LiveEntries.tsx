@@ -98,6 +98,7 @@ export default function LiveEntries() {
         </Card>
         <Card className="p-6">
           <h2 className="mb-3 font-bold">{t('Par agent de contrôle')}</h2>
+          {!!data.duplicates && <p className="mb-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900" role="status">{t('{n} doublon(s) détecté(s) : billet validé par deux scanners hors ligne', { n: data.duplicates })}</p>}
           {data.agents.length ? (
             <ul className="divide-y divide-line">
               {data.agents.map((a) => (

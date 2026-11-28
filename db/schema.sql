@@ -921,3 +921,16 @@ create table if not exists ticket_invites (
   used_by text
 );
 create index if not exists ticket_invites_ticket on ticket_invites(ticket_id);
+
+-- Contrôle d'entrée hors ligne en équipe : entrées en doublon détectées à la synchronisation (deux scanners ont validé le même billet)
+create table if not exists checkin_conflicts (
+  id text primary key,
+  event_id text not null,
+  ticket_id text not null,
+  by_user text,
+  at timestamptz not null,
+  first_at text,
+  first_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists checkin_conflicts_event on checkin_conflicts(event_id);

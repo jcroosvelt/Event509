@@ -2446,5 +2446,16 @@
   "Se connecter pour le récupérer": "Sign in to get it",
   "Invitez vos amis": "Invite your friends",
   "Chaque ami reçoit son propre billet, avec son propre code QR : envoyez-lui un lien.": "Each friend gets their own ticket with their own QR code: send them a link.",
-  "Inviter pour le billet {n}": "Invite for ticket {n}"
+  "Inviter pour le billet {n}": "Invite for ticket {n}",
+  "QR non valable : captures d’écran refusées, il faut le QR animé du billet": "Invalid QR: screenshots are refused, the ticket’s animated QR is required",
+  "QR falsifié ou invalide": "Forged or invalid QR",
+  "QR périmé (capture d’écran ancienne ?)": "Expired QR (old screenshot?)",
+  "{n} entrée(s) synchronisée(s), dont {d} en doublon (déjà validées par un autre scanner)": "{n} entry(ies) synced, {d} of them duplicates (already validated by another scanner)",
+  "La synchronisation a échoué. Elle sera retentée.": "Sync failed. It will be retried.",
+  "Doublons détectés": "Duplicates detected",
+  "Ces billets avaient déjà été validés par un autre scanner avant la synchronisation. Vérifiez à l’entrée.": "These tickets had already been validated by another scanner before syncing. Check at the door.",
+  "QR animé : il change toutes les 30 secondes et fonctionne même sans connexion. Une capture d’écran ne sera pas acceptée à l’entrée.": "Animated QR: it changes every 30 seconds and works even without a connection. A screenshot will not be accepted at the door.",
+  "QR code animé (anti-capture d’écran)": "Animated QR code (anti-screenshot)",
+  "Le QR du billet change toutes les 30 secondes et reste vérifiable sans connexion. Les captures d’écran et les QR imprimés ne sont plus acceptés.": "The ticket QR changes every 30 seconds and can still be checked offline. Screenshots and printed QR codes are no longer accepted.",
+  "{n} doublon(s) détecté(s) : billet validé par deux scanners hors ligne": "{n} duplicate(s) detected: ticket validated by two offline scanners"
 }

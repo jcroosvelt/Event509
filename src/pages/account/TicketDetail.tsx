@@ -16,6 +16,7 @@ import { EventCover } from '@/components/events';
 import { statusLabel, useSessionLabel } from '@/components/TicketCard';
 import { safeHref } from '@/lib/safeUrl';
 import { InviteFriend } from '@/components/InviteFriend';
+import { useQrValue } from '@/lib/qr';
 
 /** Jeton tournant : le QR change toutes les 30 s pour décourager les captures d'écran. */
 function useRotatingToken(seconds = 30) {
@@ -45,7 +46,9 @@ export default function TicketDetail() {
   }, [needStream, tk]);
   const tt = ev?.tickets.find((x) => x.id === tk?.ticketTypeId);
   useTitle(ev ? t('Billet — {event}', { event: ev.title }) : t('Billet'));
-  const { token, left, seconds } = useRotatingToken();
+  const rot = useRotatingToken();
+  const dyn = useQrValue(tk?.code ?? '', tk?.qrKey, tk ? `${tk.code}.${rot.token}` : '');
+  const { left, seconds } = dyn.dynamic ? { left: dyn.left, seconds: 30 } : rot;
   const session = useSessionLabel();
   const qrRef = useRef<HTMLDivElement>(null);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -136,7 +139,7 @@ export default function TicketDetail() {
           <div ref={qrRef} className="mx-auto w-fit rounded-3xl bg-white p-3 ring-1 ring-line">
             {active ? (
               <QRCodeSVG
-                value={`${tk.code}.${token}`}
+                value={dyn.value}
                 size={220}
                 fgColor="#0C0640"
                 bgColor="#FFFFFF"
@@ -183,10 +186,14 @@ export default function TicketDetail() {
 
       {active && (
         <>
+          {dyn.dynamic ? (
+            <p className="mt-4 rounded-2xl bg-brand-50 p-3 text-center text-xs text-ink-soft" role="note">{t('QR animé : il change toutes les 30 secondes et fonctionne même sans connexion. Une capture d’écran ne sera pas acceptée à l’entrée.')}</p>
+          ) : (
           <div className="mt-4 grid grid-cols-2 gap-2">
             <Button variant="dark" onClick={() => setWalletOpen(true)}><WalletCards className="h-4 w-4" aria-hidden /> {t('Ajouter au Wallet')}</Button>
             <Button variant="outline" onClick={saveImage}><Download className="h-4 w-4" aria-hidden /> {t('Enregistrer')}</Button>
           </div>
+          )}
           <Card className="mt-4 grid grid-cols-2 gap-2 p-2">
             <Button variant="ghost" onClick={() => setTransferOpen(true)}><Send className="h-4 w-4" aria-hidden /> {t('Transférer')}</Button>
             <Button variant="ghost" onClick={() => setResaleOpen(true)}><Tag className="h-4 w-4" aria-hidden /> {t('Revendre')}</Button>

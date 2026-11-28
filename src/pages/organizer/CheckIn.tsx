@@ -4,7 +4,8 @@ import jsQR from 'jsqr';
 import { inApp, postApp } from '@/lib/appBridge';
 import { ArrowLeft, Armchair, Radio, Camera, CameraOff, CheckCircle2, CloudOff, CloudUpload, Keyboard, RefreshCw, ScanLine, Wifi, XCircle } from 'lucide-react';
 import { events } from '@/data/mock';
-import { getEvent, listAttendees, lookupTicket, verifyTicket, DEMO, type TicketCheck } from '@/services/api';
+import { getCheckinKey, getEvent, listAttendees, lookupTicket, syncScans, verifyTicket, DEMO, type TicketCheck } from '@/services/api';
+import { parseQr, verifyQr } from '@/lib/qr';
 import { ApiError } from '@/lib/errors';
 import { load, persist, useApp } from '@/store/app';
 import { useAsync, useOnline, useTitle } from '@/lib/hooks';
@@ -13,13 +14,15 @@ import { Badge, Button, Card, Input, Loading, PageHeader, ProgressRing, Toggle }
 import NotFound from '../public/NotFound';
 import type { Attendee } from '@/types';
 
-type Reason = 'unknown' | 'used' | 'wrong_event' | 'inactive';
+type Reason = 'unknown' | 'used' | 'wrong_event' | 'inactive' | 'static_qr' | 'bad_qr' | 'expired_qr';
 /** Dernière lecture : billet valide en attente de validation, ou billet refusé. */
 type Result =
   | { ok: true; attendee: Attendee; offline: boolean }
   | { ok: false; reason: Reason; attendee?: Attendee; code: string; offline: boolean };
 
 const cacheKey = (eventId: string) => `e509.checkin.${eventId}`;
+/** Clé de contrôle de l'événement pour vérifier les QR dynamiques sans connexion. */
+interface KeyCache { dynamic: boolean; key: string | null }
 
 declare global {
   interface Window {
@@ -43,6 +46,9 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
   const [forceOffline, setForceOffline] = useState(false);
   const online = netOnline && !forceOffline;
   const [list, setList] = useState<Attendee[]>(() => load(cacheKey(eventId), []));
+  const [ctl, setCtl] = useState<KeyCache>(() => load(`${cacheKey(eventId)}.key`, { dynamic: false, key: null }));
+  const rawRef = useRef('');
+  const manualRef = useRef(false);
   const [syncedAt, setSyncedAt] = useState<string | null>(() => load(`${cacheKey(eventId)}.at`, null));
   const [result, setResult] = useState<Result | null>(null);
   const [flash, setFlash] = useState<Attendee | null>(null);
@@ -68,6 +74,13 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
     const merged = remote.map((a) => (local.has(a.code) && !a.checkedIn ? { ...a, checkedIn: true, checkedInAt: local.get(a.code)!.checkedInAt } : a));
     setList(merged);
     persist(cacheKey(eventId), merged);
+    // Clé de l'événement : permet de vérifier les QR dynamiques même sans réseau
+    try {
+      const k = await getCheckinKey(eventId);
+      const c: KeyCache = { dynamic: k.dynamic, key: k.key };
+      setCtl(c);
+      persist(`${cacheKey(eventId)}.key`, c);
+    } catch { /* on garde la clé déjà téléchargée */ }
     const at = new Date().toISOString();
     persist(`${cacheKey(eventId)}.at`, at);
     setSyncedAt(at);
@@ -101,8 +114,12 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
   const handle = useCallback(
     async (raw: string, manual = false) => {
       if (paused.current) return;
-      const code = raw.split('.')[0].trim().toUpperCase();
+      const p = parseQr(raw);
+      const code = (p ? p.code : raw.split('.')[0]).trim().toUpperCase();
       if (!code) return;
+      // Le serveur revérifie la signature : on lui envoie le QR complet, tel que lu
+      rawRef.current = p ? raw.trim() : code;
+      manualRef.current = manual;
       const now = Date.now();
       // Anti double lecture : seulement pour la caméra, qui relit le même QR code plusieurs fois par seconde
       if (!manual && lastCode.current.code === code && now - lastCode.current.at < 3000) return;
@@ -110,31 +127,41 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
       paused.current = true;
 
       const local = list.find((a) => a.code === code);
-      const fromList = (): Result =>
+      const fromList = async (): Promise<Result> => {
+        // Événement à QR dynamique : sans réseau, on vérifie la signature et l'heure avec la clé de l'événement
+        if (ctl.dynamic) {
+          if (!p) return { ok: false, reason: 'static_qr', code, offline: true };
+          if (!ctl.key) return { ok: false, reason: 'unknown', code, offline: true };
+          const v = await verifyQr(ctl.key, p).catch(() => 'bad' as const);
+          if (v !== 'ok') return { ok: false, reason: v === 'expired' ? 'expired_qr' : 'bad_qr', code, offline: true };
+        }
+        return fromListSync();
+      };
+      const fromListSync = (): Result =>
         !local ? { ok: false, reason: 'unknown', code, offline: true }
         : local.checkedIn ? { ok: false, reason: 'used', attendee: local, code, offline: true }
         : { ok: true, attendee: local, offline: true };
       let r: Result;
       if (online) {
         try {
-          const v: TicketCheck = await lookupTicket(code, eventId);
+          const v: TicketCheck = await lookupTicket(rawRef.current, eventId, manual);
           r = v.ok ? { ok: true, attendee: v.attendee, offline: false } : { ok: false, reason: v.reason, attendee: v.attendee, code, offline: false };
           // Validé hors ligne sur cet appareil mais pas encore synchronisé : déjà entré
           if (r.ok && local?.checkedIn) r = { ok: false, reason: 'used', attendee: local, code, offline: false };
         } catch (e) {
           // Réseau perdu en cours de route : on continue avec la liste téléchargée
-          if (e instanceof ApiError && e.status === 0) r = fromList();
+          if (e instanceof ApiError && e.status === 0) r = await fromList();
           else {
             paused.current = false;
             toast(t('La vérification a échoué. Réessayez.'), 'error');
             return;
           }
         }
-      } else r = fromList();
+      } else r = await fromList();
       navigator.vibrate?.(r.ok ? 80 : [60, 60, 60]);
       setResult(r);
     },
-    [list, online, eventId, toast, t],
+    [list, online, eventId, toast, t, ctl],
   );
 
   /** Reprise du scan : on referme le résultat, et la caméra se rallume si elle avait été utilisée. */
@@ -153,7 +180,7 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
       let offline = result.offline;
       if (!offline) {
         try {
-          const v = await verifyTicket(code, eventId);
+          const v = await verifyTicket(rawRef.current || code, eventId, manualRef.current);
           if (!v.ok) {
             // Un autre contrôleur vient de le valider
             const refused: Result = { ok: false, reason: v.reason, attendee: v.attendee, code, offline: false };
@@ -168,7 +195,7 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
         }
       }
       const at = attendee.checkedInAt ?? new Date().toISOString();
-      if (offline) setOfflineScans((s) => [...s, { code, eventId, at, synced: false }]);
+      if (offline) setOfflineScans((s) => [...s, { code, eventId, at, synced: false, raw: rawRef.current }]);
       markLocal(code, at);
       setHistory((h) => [{ ok: true, attendee: { ...attendee, checkedIn: true, checkedInAt: at }, offline } as Result, ...h].slice(0, 20));
       setFlash(attendee);
@@ -257,11 +284,25 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
   const pendingScans = offlineScans.filter((s) => !s.synced && s.eventId === eventId);
   const sync = async () => {
     setSyncing(true);
-    for (const s of pendingScans) await verifyTicket(s.code, s.eventId).catch(() => {});
-    setOfflineScans((all) => all.map((s) => (s.eventId === eventId ? { ...s, synced: true } : s)));
-    await download().catch(() => {});
-    setSyncing(false);
-    toast(t('{n} entrée(s) synchronisée(s)', { n: pendingScans.length }));
+    try {
+      let dup = 0;
+      let okN = 0;
+      for (let i = 0; i < pendingScans.length; i += 300) {
+        const chunk = pendingScans.slice(i, i + 300);
+        const r = await syncScans(chunk.map((s) => ({ code: s.raw ?? s.code, at: s.at, eventId: s.eventId })));
+        dup += r.duplicates;
+        okN += r.accepted;
+        // Le serveur répond dans l'ordre chronologique : on retrouve chaque scan par son code
+        const by = new Map(r.results.map((x) => [x.code, x.result]));
+        setOfflineScans((all) => all.map((s) => (chunk.includes(s) ? { ...s, synced: true, result: by.get(s.code) ?? 'accepted' } : s)));
+      }
+      await download().catch(() => {});
+      toast(dup ? t('{n} entrée(s) synchronisée(s), dont {d} en doublon (déjà validées par un autre scanner)', { n: okN, d: dup }) : t('{n} entrée(s) synchronisée(s)', { n: okN }), dup ? 'info' : 'success');
+    } catch {
+      toast(t('La synchronisation a échoué. Elle sera retentée.'), 'error');
+    } finally {
+      setSyncing(false);
+    }
   };
 
   // Synchronisation automatique au retour du réseau
@@ -280,6 +321,9 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
     unknown: t('Billet invalide'),
     wrong_event: t('Billet d’un autre événement'),
     inactive: t('Billet annulé ou remboursé'),
+    static_qr: t('QR non valable : captures d’écran refusées, il faut le QR animé du billet'),
+    bad_qr: t('QR falsifié ou invalide'),
+    expired_qr: t('QR périmé (capture d’écran ancienne ?)'),
   };
   const other = result && !result.ok && result.reason === 'wrong_event' && result.attendee ? events.find((e) => e.id === result.attendee!.eventId)?.title : undefined;
 
@@ -403,6 +447,14 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
               <div className="text-sm text-ink-soft">{t('participants entrés')}</div>
             </div>
           </Card>
+
+          {offlineScans.some((x) => x.eventId === eventId && x.result === 'duplicate') && (
+            <Card className="!bg-amber-50 text-sm text-amber-900" role="status">
+              <h2 className="mb-1 font-bold">{t('Doublons détectés')}</h2>
+              <p className="mb-2">{t('Ces billets avaient déjà été validés par un autre scanner avant la synchronisation. Vérifiez à l’entrée.')}</p>
+              <ul className="font-mono text-xs">{offlineScans.filter((x) => x.eventId === eventId && x.result === 'duplicate').map((x) => <li key={`${x.code}${x.at}`}>{x.code}</li>)}</ul>
+            </Card>
+          )}
 
           <Card>
             <h2 className="mb-3 font-bold">{t('Derniers scans')}</h2>

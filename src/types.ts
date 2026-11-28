@@ -109,6 +109,8 @@ export interface EventItem {
   refundDays?: number;
   /** Commentaires ouverts (par défaut) ; l'organisateur peut les désactiver. */
   commentsEnabled?: boolean;
+  /** QR dynamique (anti-capture d'écran) : le QR du billet change toutes les 30 secondes ; le contrôle refuse une capture. */
+  dynamicQr?: boolean;
   tags?: string[];
 }
 
@@ -161,6 +163,8 @@ export interface IssuedTicket {
   sessionLabel?: string;
   resalePrice?: number;
   transferredTo?: string;
+  /** Clé du billet pour fabriquer son QR dynamique (remise au détenteur seulement, événements à QR dynamique). */
+  qrKey?: string;
 }
 
 export interface Order {

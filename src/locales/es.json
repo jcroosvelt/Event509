@@ -2446,5 +2446,16 @@
   "Se connecter pour le récupérer": "Inicia sesión para recogerlo",
   "Invitez vos amis": "Invita a tus amigos",
   "Chaque ami reçoit son propre billet, avec son propre code QR : envoyez-lui un lien.": "Cada amigo recibe su propio boleto, con su propio código QR: envíale un enlace.",
-  "Inviter pour le billet {n}": "Invitar para el boleto {n}"
+  "Inviter pour le billet {n}": "Invitar para el boleto {n}",
+  "QR non valable : captures d’écran refusées, il faut le QR animé du billet": "QR no válido: se rechazan las capturas, se requiere el QR animado del boleto",
+  "QR falsifié ou invalide": "QR falsificado o no válido",
+  "QR périmé (capture d’écran ancienne ?)": "QR caducado (¿captura antigua?)",
+  "{n} entrée(s) synchronisée(s), dont {d} en doublon (déjà validées par un autre scanner)": "{n} entrada(s) sincronizada(s), {d} duplicada(s) (ya validadas por otro escáner)",
+  "La synchronisation a échoué. Elle sera retentée.": "Falló la sincronización. Se reintentará.",
+  "Doublons détectés": "Duplicados detectados",
+  "Ces billets avaient déjà été validés par un autre scanner avant la synchronisation. Vérifiez à l’entrée.": "Estos boletos ya habían sido validados por otro escáner antes de sincronizar. Verifica en la entrada.",
+  "QR animé : il change toutes les 30 secondes et fonctionne même sans connexion. Une capture d’écran ne sera pas acceptée à l’entrée.": "QR animado: cambia cada 30 segundos y funciona incluso sin conexión. No se aceptará una captura de pantalla en la entrada.",
+  "QR code animé (anti-capture d’écran)": "Código QR animado (anti-captura)",
+  "Le QR du billet change toutes les 30 secondes et reste vérifiable sans connexion. Les captures d’écran et les QR imprimés ne sont plus acceptés.": "El QR del boleto cambia cada 30 segundos y se puede verificar sin conexión. Ya no se aceptan capturas ni QR impresos.",
+  "{n} doublon(s) détecté(s) : billet validé par deux scanners hors ligne": "{n} duplicado(s) detectado(s): boleto validado por dos escáneres sin conexión"
 }

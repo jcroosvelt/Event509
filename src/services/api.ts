@@ -1020,6 +1020,8 @@ export interface LiveEntries {
   series: { at: string; n: number }[];
   types: { id: string; name: string; entered: number; total: number }[];
   agents: { id: string | null; name: string; scans: number; last: string | null }[];
+  /** Billets validés par deux scanners hors ligne (détectés à la synchronisation). */
+  duplicates?: number;
   recent: { name: string; type: string; at: string; agent: string }[];
 }
 
@@ -1052,11 +1054,11 @@ export async function eventLive(eventId: string): Promise<LiveEntries | null> {
 
 export type TicketCheck =
   | { ok: true; attendee: Attendee }
-  | { ok: false; reason: 'unknown' | 'used' | 'wrong_event' | 'inactive'; attendee?: Attendee };
+  | { ok: false; reason: 'unknown' | 'used' | 'wrong_event' | 'inactive' | 'static_qr' | 'bad_qr' | 'expired_qr'; attendee?: Attendee };
 
 /** Recherche d'un billet à l'entrée, sans rien modifier : l'organisateur vérifie qui entre, puis valide. */
-export async function lookupTicket(code: string, eventId?: string): Promise<TicketCheck> {
-  if (!DEMO) return http<TicketCheck>('/org/checkin/lookup', { method: 'POST', body: JSON.stringify({ code, eventId }) });
+export async function lookupTicket(code: string, eventId?: string, manual = false): Promise<TicketCheck> {
+  if (!DEMO) return http<TicketCheck>('/org/checkin/lookup', { method: 'POST', body: JSON.stringify({ code, eventId, manual }) });
   await wait(120);
   const a = db.attendees.find((x) => x.code === code);
   if (!a) return { ok: false, reason: 'unknown' };
@@ -1066,8 +1068,8 @@ export async function lookupTicket(code: string, eventId?: string): Promise<Tick
 }
 
 /** Validation d'un billet à l'entrée : un billet ne peut être validé qu'une seule fois (contrôle atomique côté serveur). */
-export async function verifyTicket(code: string, eventId?: string): Promise<TicketCheck> {
-  if (!DEMO) return http<TicketCheck>('/org/checkin', { method: 'POST', body: JSON.stringify({ code, eventId }) });
+export async function verifyTicket(code: string, eventId?: string, manual = false): Promise<TicketCheck> {
+  if (!DEMO) return http<TicketCheck>('/org/checkin', { method: 'POST', body: JSON.stringify({ code, eventId, manual }) });
   await wait(150);
   const a = db.attendees.find((x) => x.code === code);
   if (!a) return { ok: false, reason: 'unknown' };
@@ -1516,3 +1518,10 @@ export const inviteTicket = (ticketId: string) => http<{ token: string; url: str
 export interface InvitePreview { valid: boolean; reason?: string; inviter?: string; ticketName?: string; event?: { id: string; slug: string; title: string; start: string } }
 export const peekInvite = (token: string) => http<InvitePreview>(`/invites/${encodeURIComponent(token)}`);
 export const acceptInvite = (token: string) => http<{ ticketId: string; code: string; eventSlug: string; orderLink: string }>(`/invites/${encodeURIComponent(token)}/accept`, { method: 'POST', body: '{}' });
+
+/** Clé de contrôle de l'événement (QR dynamique) : remise au personnel de contrôle pour vérifier les QR sans connexion. */
+export const getCheckinKey = (eventId: string) => http<{ dynamic: boolean; key: string | null; serverTime: string }>(`/org/checkin/keys?eventId=${encodeURIComponent(eventId)}`);
+export interface SyncResult { code: string; result: 'accepted' | 'duplicate' | 'unknown' | 'invalid' | 'inactive' | 'wrong_event'; firstAt?: string; firstBy?: string; reason?: string }
+/** Envoi des entrées validées hors ligne : chaque scan est rejoué à l'heure où il a eu lieu ; les doublons sont signalés. */
+export const syncScans = (scans: { code: string; at: string; eventId: string }[]) =>
+  http<{ results: SyncResult[]; accepted: number; duplicates: number }>('/org/checkin/sync', { method: 'POST', body: JSON.stringify({ scans }) });

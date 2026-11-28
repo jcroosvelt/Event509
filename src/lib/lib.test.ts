@@ -220,3 +220,21 @@ describe('espagnol (3e langue)', () => {
     expect(money(0, 'USD', 'es')).toBe('Gratis');
   });
 });
+
+describe('QR dynamique', () => {
+  it('même résultat que le serveur : signature, expiration, falsification', async () => {
+    const { qrPayload, parseQr, verifyQr, slotOf } = await import('./qr');
+    const { createHmac } = await import('node:crypto');
+    const ev = createHmac('sha256', 'q'.repeat(40)).update('qr-event:ev1').digest();
+    const tk = createHmac('sha256', ev).update('qr-ticket:E509-AAAA-BBBB').digest();
+    const now = Date.now();
+    const payload = await qrPayload(tk.toString('base64url'), 'E509-AAAA-BBBB', now);
+    const serverSig = createHmac('sha256', tk).update(`E509-AAAA-BBBB.${slotOf(now)}`).digest().subarray(0, 10).toString('base64url');
+    expect(payload).toBe(`E5.E509-AAAA-BBBB.${slotOf(now)}.${serverSig}`);
+    const p = parseQr(payload)!;
+    expect(await verifyQr(ev.toString('base64url'), p, now + 60_000)).toBe('ok');
+    expect(await verifyQr(ev.toString('base64url'), p, now + 20 * 60_000)).toBe('expired');
+    expect(await verifyQr(ev.toString('base64url'), { ...p, code: 'E509-AAAA-CCCC' }, now)).toBe('bad');
+    expect(parseQr('E509-AAAA-BBBB')).toBeNull();
+  });
+});

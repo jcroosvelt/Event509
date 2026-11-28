@@ -44,7 +44,7 @@ const blank = (orgId: string): EventItem => ({
   start: inDays(30, 19), end: inDays(30, 23), sessions: [], recurring: null,
   venue: { name: '', address: '', city: 'Port-au-Prince' }, online: null, currency: 'HTG',
   tickets: [{ id: uid('t'), name: 'Standard', kind: 'paid', price: 1000, quota: 200, sold: 0, salesStart: inDays(0), salesEnd: inDays(30, 18), maxPerOrder: 6 }],
-  organizerId: orgId, status: 'draft', seated: false, maxPerPerson: 6, views: 0,
+  organizerId: orgId, status: 'draft', seated: false, maxPerPerson: 6, views: 0, dynamicQr: true,
 });
 
 const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -430,6 +430,7 @@ export default function EventEditor() {
                 <Field label={t('Limite par personne')} hint={t('Limite la revente abusive')}><NumberInput min={1} max={50} value={ev.maxPerPerson} onValue={(n) => up({ maxPerPerson: n })} /></Field>
                 <div className="flex items-end pb-2"><Toggle checked={ev.seated} onChange={(v) => up({ seated: v })} label={t('Plan de salle')} description={t('Places numérotées')} /></div>
                 <div className="flex items-end pb-2 sm:col-span-3"><Toggle checked={ev.commentsEnabled !== false} onChange={(v) => up({ commentsEnabled: v })} label={t('Commentaires ouverts')} description={t('Les membres peuvent commenter avec texte, photos, GIF, vidéos et stickers')} /></div>
+                <div className="flex items-end pb-2 sm:col-span-3"><Toggle checked={ev.dynamicQr === true} onChange={(v) => up({ dynamicQr: v })} label={t('QR code animé (anti-capture d’écran)')} description={t('Le QR du billet change toutes les 30 secondes et reste vérifiable sans connexion. Les captures d’écran et les QR imprimés ne sont plus acceptés.')} /></div>
                 <Field className="sm:col-span-3" label={t('Remboursement possible jusqu’à (jours avant l’événement)')} hint={t('0 = aucun remboursement (sauf annulation). L’argent de l’événement ne vous est versé qu’une fois ce délai terminé.')}>
                   <NumberInput min={0} max={30} value={eventRefundDays(ev)} onValue={(n) => up({ refundDays: n })} />
                 </Field>

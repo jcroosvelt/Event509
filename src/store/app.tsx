@@ -52,6 +52,10 @@ export interface OfflineScan {
   eventId: string;
   at: string;
   synced: boolean;
+  /** Contenu lu du QR (signé) : le serveur le revérifie à la synchronisation. */
+  raw?: string;
+  /** Résultat de la synchronisation : « duplicate » = un autre scanner avait déjà validé ce billet. */
+  result?: string;
 }
 
 export type Theme = 'system' | 'light' | 'dark';

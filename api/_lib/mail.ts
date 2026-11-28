@@ -86,9 +86,18 @@ export async function sendTicketsEmail(opts: { to: string; name: string; lang: M
   const link = `${siteUrl()}/commande/${encodeURIComponent(orderId)}?k=${encodeURIComponent(accessKey)}`;
   const attachments: Attachment[] = [];
   const rows: string[] = [];
+  // QR dynamique : le QR change toutes les 30 secondes, il ne peut donc pas être joint en image (une image fixe serait refusée à l'entrée)
+  const dyn = event.dynamicQr === true;
+  const dynIntro = {
+    fr: 'Merci pour votre achat ! Pour la sécurité de l’événement, votre QR code change toutes les 30 secondes : ouvrez votre billet avec le bouton ci-dessous (ou dans l’application) le jour J. Une capture d’écran ou une image imprimée ne sera pas acceptée.',
+    en: 'Thank you for your purchase! For the event’s security, your QR code changes every 30 seconds: open your ticket with the button below (or in the app) on the day. A screenshot or a printout will not be accepted.',
+    es: '¡Gracias por tu compra! Por la seguridad del evento, tu código QR cambia cada 30 segundos: abre tu boleto con el botón de abajo (o en la aplicación) el día del evento. No se aceptará una captura de pantalla ni una impresión.',
+  }[lang];
   for (const [i, t] of tickets.entries()) {
-    const png = await QRCode.toBuffer(t.code, { type: 'png', margin: 2, width: 480, errorCorrectionLevel: 'M', color: { dark: '#0C0640', light: '#FFFFFF' } });
-    attachments.push({ filename: `billet-${i + 1}-${t.code}.png`, content: png.toString('base64') });
+    if (!dyn) {
+      const png = await QRCode.toBuffer(t.code, { type: 'png', margin: 2, width: 480, errorCorrectionLevel: 'M', color: { dark: '#0C0640', light: '#FFFFFF' } });
+      attachments.push({ filename: `billet-${i + 1}-${t.code}.png`, content: png.toString('base64') });
+    }
     const tt = event.tickets.find((x) => x.id === t.ticketTypeId)?.name ?? '';
     rows.push(
       `<tr><td style="padding:10px 0;border-top:1px solid #E6E9F2"><b>${tx.ticket} ${i + 1}</b>${tt ? ` · ${esc(tt)}` : ''}${t.seat ? ` · ${tx.seat} ${esc(t.seat)}` : ''}<br><span style="font-family:monospace;color:#4A5573">${tx.code} ${esc(t.code)}</span></td></tr>`,
@@ -101,7 +110,7 @@ export async function sendTicketsEmail(opts: { to: string; name: string; lang: M
 <tr><td style="background:#0C0640;color:#fff;padding:22px 28px;font-size:20px;font-weight:bold">Event<span style="color:#9C97FF">509</span></td></tr>
 <tr><td style="padding:28px">
 <p style="margin:0 0 12px">${tx.hello(esc(name))}</p>
-<p style="margin:0 0 18px;line-height:1.5">${tx.intro}</p>
+<p style="margin:0 0 18px;line-height:1.5">${dyn ? dynIntro : tx.intro}</p>
 <p style="margin:0 0 4px;font-size:20px;font-weight:bold">${esc(event.title)}</p>
 <p style="margin:0 0 18px;color:#4A5573">${esc(when(event.start, lang))}${place ? `<br>${esc(place)}` : ''}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join('')}</table>
