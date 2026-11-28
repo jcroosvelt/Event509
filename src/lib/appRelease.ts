@@ -67,3 +67,20 @@ export function rememberInstalled() {
     /* stockage indisponible */
   }
 }
+
+/** iPhone ou iPad dans Safari (hors application installée) : on propose « Sur l'écran d'accueil » (PWA), l'APK n'existe que pour Android. */
+export const isIosDevice = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+/** L'application web est déjà installée sur l'écran d'accueil (ouverte en plein écran). */
+export const isStandalone = () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+export const isIosBrowser = () => isIosDevice() && !isStandalone() && !inApp();
+
+const KEY_IOS = 'e509.ios.later';
+export function iosPromptAllowed() {
+  try {
+    const at = Number(localStorage.getItem(KEY_IOS));
+    return !(at > 0 && Date.now() - at < 7 * 86400000);
+  } catch { return true; }
+}
+export function rememberIosLater() {
+  try { localStorage.setItem(KEY_IOS, String(Date.now())); } catch { /* stockage indisponible */ }
+}

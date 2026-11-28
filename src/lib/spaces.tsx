@@ -72,6 +72,7 @@ export const adminSections = (t: Translate, pendingBadge?: string): MenuSection[
                   { items: [
                     { to: A, label: t('Vue d’ensemble'), icon: BarChart3, end: true, perm: 'admin' },
                     { to: `${A}/moderation`, label: t('Modération'), icon: Flag, perm: 'admin', badge: pendingBadge },
+                    { to: `${A}/fraude`, label: t('Fraude à la carte'), icon: ShieldCheck, perm: 'admin' },
                     { to: `${A}/signalements`, label: t('Signalements de contenu'), icon: Flag, perm: 'admin' },
                     { to: `${A}/utilisateurs`, label: t('Utilisateurs'), icon: Users, perm: 'admin' },
                     { to: `${A}/verification`, label: t('Vérification organisateurs'), icon: ShieldCheck, perm: 'admin' },

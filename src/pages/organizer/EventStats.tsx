@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Eye, Pencil, ScanLine, Ticket, Users, Wallet } from 'lucide-react';
+import { ArrowLeft, BarChart3, Eye, Pencil, ScanLine, Ticket, Users, Wallet } from 'lucide-react';
 import { eventStats } from '@/services/api';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
@@ -33,6 +33,7 @@ export default function EventStats() {
         actions={
           <>
             <ButtonLink to={`/organisateur/evenements/${e.id}`} variant="outline"><Pencil className="h-4 w-4" aria-hidden /> {t('Modifier')}</ButtonLink>
+            <ButtonLink to={`/organisateur/evenements/${e.id}/rapport`} variant="outline"><BarChart3 className="h-4 w-4" aria-hidden /> {t('Rapport')}</ButtonLink>
             <ButtonLink to={`/organisateur/participants?e=${e.id}`} variant="dark"><Users className="h-4 w-4" aria-hidden /> {t('Participants')}</ButtonLink>
           </>
         }

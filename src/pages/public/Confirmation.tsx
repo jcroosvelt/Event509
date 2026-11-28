@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ReviewForm, Stars } from '@/components/Reviews';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Clock, Copy, Download, Mail, TriangleAlert } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, Copy, Download, Mail, TriangleAlert } from 'lucide-react';
 import { claimOrder, DEMO, getOrderByKey, reviewState, verifyOrderPayment } from '@/services/api';
 import { useApp } from '@/store/app';
 import { useAsync, useTitle } from '@/lib/hooks';
@@ -15,6 +15,7 @@ import { useSessionLabel } from '@/components/TicketCard';
 import { Button, ButtonLink, Card, Loading } from '@/components/ui';
 import { TicketCard } from '@/components/TicketCard';
 import type { IssuedTicket, Order } from '@/types';
+import { downloadICS } from '@/lib/export';
 import { InviteFriend } from '@/components/InviteFriend';
 
 /**
@@ -165,6 +166,15 @@ export default function Confirmation() {
       )}
 
       {!pending && <div className="space-y-4">{tickets.map((x) => <TicketCard key={x.id} ticket={x} linked={mine} />)}</div>}
+
+      {!pending && tickets[0] && (() => {
+        const ev = events.find((e) => e.id === tickets[0]!.eventId);
+        return ev ? (
+          <div className="mt-4">
+            <Button variant="outline" onClick={() => downloadICS({ title: ev.title, start: ev.start, end: ev.end, location: ev.venue ? `${ev.venue.name}, ${ev.venue.city}` : ev.online?.platform, description: ev.description })}><CalendarDays className="h-4 w-4" aria-hidden /> {t('Ajouter au calendrier')}</Button>
+          </div>
+        ) : null;
+      })()}
 
       {!pending && user && mine && tickets.filter((x) => x.status === 'valid').length > 1 && (
         <Card className="mt-6">

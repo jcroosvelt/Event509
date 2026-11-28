@@ -107,6 +107,8 @@ describe.skipIf(!DB)('Sécurité de l’API (intégration)', () => {
 
   beforeAll(async () => {
     process.env.DATABASE_URL = DB;
+    // Ces tests enchaînent des dizaines d'achats d'un même compte : la détection de fraude (testée dans growth.test.ts) est coupée ici
+    process.env.FRAUD_DISABLED = '1';
     process.env.JWT_SECRET = 'q'.repeat(40);
     delete process.env.VERCEL_ENV;
     delete process.env.GOOGLE_CLIENT_ID;

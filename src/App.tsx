@@ -6,6 +6,8 @@ import { A, O, adminSections, buyerSections, organizerSections } from '@/lib/spa
 import { hasOrganizerAccess } from '@/lib/permissions';
 import { AppInstallPopup, AppUpdateBanner } from '@/components/AppInstall';
 import { RequireAuth, SessionWatcher } from '@/components/guards';
+import { ReferralCatcher } from '@/components/ReferralCard';
+import { IosInstallPopup } from '@/components/IosInstall';
 import PublicLayout from '@/layouts/PublicLayout';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import { useApp } from '@/store/app';
@@ -45,6 +47,8 @@ const OrgDashboard = lazy(() => import('@/pages/organizer/Dashboard'));
 const OrgEvents = lazy(() => import('@/pages/organizer/Events'));
 const EventEditor = lazy(() => import('@/pages/organizer/EventEditor'));
 const EventStats = lazy(() => import('@/pages/organizer/EventStats'));
+const EventReport = lazy(() => import('@/pages/organizer/EventReport'));
+const Fraud = lazy(() => import('@/pages/admin/Fraud'));
 const Attendees = lazy(() => import('@/pages/organizer/Attendees'));
 const CheckInHome = lazy(() => import('@/pages/organizer/CheckInHome'));
 const CheckIn = lazy(() => import('@/pages/organizer/CheckIn'));
@@ -118,8 +122,10 @@ export default function App() {
       <SessionWatcher />
       <Toaster />
       <AppInstallPopup />
+      <IosInstallPopup />
       <AppUpdateBanner />
       <Suspense fallback={<Loading />}>
+        <ReferralCatcher />
         <Routes>
           {/* Widget intégrable : sans en-tête ni menu du site */}
           <Route path="widget/:slug" element={<Widget />} />
@@ -211,6 +217,7 @@ export default function App() {
             <Route path="evenements/nouveau" element={<EventEditor />} />
             <Route path="evenements/:id" element={<EventEditor />} />
             <Route path="evenements/:id/stats" element={<EventStats />} />
+            <Route path="evenements/:id/rapport" element={<EventReport />} />
             <Route path="participants" element={<Attendees />} />
             <Route path="checkin" element={<CheckInHome />} />
             <Route path="checkin/:id" element={<CheckIn />} />
@@ -256,6 +263,7 @@ export default function App() {
           >
             <Route index element={<AdminOverview />} />
             <Route path="moderation" element={<Moderation />} />
+            <Route path="fraude" element={<Fraud />} />
             <Route path="signalements" element={<ContentReports />} />
             <Route path="utilisateurs" element={<AdminUsers />} />
             <Route path="verification" element={<Verification />} />

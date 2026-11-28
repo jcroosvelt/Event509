@@ -1,3 +1,4 @@
+import { LOYAL_USERS_SQL } from './loyalty.js';
 import type { EventItem } from '../../src/types.js';
 import { all, db, one, tx } from './db.js';
 import { newId } from './auth.js';
@@ -53,9 +54,10 @@ export async function notifyWaitlist(eventId: string): Promise<number> {
     const offered = Number((await one<{ n: string }>(`select coalesce(sum(qty), 0) as n from waitlist where event_id = $1 and ticket_type_id = $2 and notified_at > now() - interval '24 hours'`, [eventId, t.id]))?.n ?? 0);
     if (t.left - offered <= 0) continue;
     const entries = await all<{ id: string; user_id: string; qty: number; email: string }>(
+      // Les « Fidèles » (badge actif) passent en premier, puis l'ordre d'inscription
       `select w.id, w.user_id, w.qty, u.email from waitlist w join users u on u.id = w.user_id
         where w.event_id = $1 and w.ticket_type_id = $2 and u.status = 'active' and (w.notified_at is null or w.notified_at < now() - interval '24 hours')
-        order by w.created_at limit 200`, [eventId, t.id]);
+        order by (w.user_id in (${LOYAL_USERS_SQL})) desc, w.created_at limit 200`, [eventId, t.id]);
     let room = t.left - offered;
     const picked: typeof entries = [];
     for (const e of entries) {
@@ -376,7 +378,7 @@ export function communityRoutes(h: CommunityDeps): [string, string, Handler][] {
     // Publications des organisations suivies (les membres ne publient pas)
     const posts = await all<PostRow>(
       `${postSelect(1)}
-        where not p.hidden and p.organizer_id is not null
+        where not p.hidden and p.kind = 'post' and p.organizer_id is not null
           and (p.organizer_id in (select organizer_id from follows where user_id = $1) or p.organizer_id = (select organizer_id from users where id = $1))
           and ($2::timestamptz is null or p.created_at < $2)
         order by p.created_at desc limit 20`, [u.id, before]);

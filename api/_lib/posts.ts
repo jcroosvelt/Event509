@@ -15,6 +15,7 @@ import type { Ctx, UserRow } from './routes.js';
 
 type Handler = (c: Ctx) => Promise<unknown>;
 export const MAX_POST = 2000;
+export const STORY_HOURS = 24;
 
 const shortName = (name: string) => {
   const [first, ...rest] = (name || '').trim().split(/\s+/);
@@ -22,12 +23,12 @@ const shortName = (name: string) => {
 };
 
 export interface PostRow {
-  id: string; user_id: string; organizer_id: string | null; event_id: string | null; body: string; style: string | null; created_at: Date;
+  id: string; user_id: string; organizer_id: string | null; event_id: string | null; body: string; style: string | null; created_at: Date; kind?: string; expires_at?: Date | null;
   name: string | null; avatar: string | null; org_name: string | null; org_logo: string | null; org_slug: string | null; org_verified: boolean | null;
   ev_slug: string | null; ev_title: string | null; likes?: string; comments?: string; liked?: boolean;
 }
 
-export const POST_SELECT = `select p.id, p.user_id, p.organizer_id, p.event_id, p.body, p.style, p.created_at,
+export const POST_SELECT = `select p.id, p.user_id, p.organizer_id, p.event_id, p.body, p.style, p.created_at, p.kind, p.expires_at,
   u.data->>'name' as name, u.data->>'avatarUrl' as avatar, o.data->>'name' as org_name, o.data->>'logo' as org_logo, o.data->>'slug' as org_slug,
   (o.data->>'verified')::boolean as org_verified, e.slug as ev_slug, e.data->>'title' as ev_title,
   (select count(*) from post_likes l where l.post_id = p.id) as likes,
@@ -41,7 +42,7 @@ export const postSelect = (viewerParam: number) => POST_SELECT.split('@VIEWER@')
 export function postOut(p: PostRow, media: MediaOut[], viewer: UserRow | null, teamOrgId?: string | null) {
   const asOrg = !!p.organizer_id;
   return {
-    id: p.id, body: p.body, style: p.style || 'plain', createdAt: p.created_at.toISOString(), media,
+    id: p.id, body: p.body, style: p.style || 'plain', createdAt: p.created_at.toISOString(), media, kind: p.kind === 'story' ? 'story' : 'post', expiresAt: p.expires_at ? p.expires_at.toISOString() : undefined,
     likes: Number(p.likes ?? 0), commentCount: Number(p.comments ?? 0), liked: p.liked === true,
     author: asOrg
       ? { name: p.org_name ?? 'Organisateur', avatarUrl: p.org_logo || undefined, isOrganizer: true, verified: p.org_verified === true, orgSlug: p.org_slug ?? undefined }
@@ -68,7 +69,7 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
 
   /** Publication visible (non masquée) ; 404 sinon. */
   async function visiblePost(id: string) {
-    const r = await one<{ id: string; user_id: string; organizer_id: string | null; hidden: boolean }>(`select id, user_id, organizer_id, hidden from posts where id = $1`, [id]);
+    const r = await one<{ id: string; user_id: string; organizer_id: string | null; hidden: boolean }>(`select id, user_id, organizer_id, hidden from posts where id = $1 and kind = 'post'`, [id]);
     if (!r || r.hidden) fail(404, 'Publication introuvable');
     return r!;
   }
@@ -82,10 +83,12 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     const rawMedia = c.body.media;
     const hasMedia = Array.isArray(rawMedia) && rawMedia.length > 0;
     if (!body && !hasMedia) fail(422, 'Écrivez un texte ou ajoutez une photo ou une vidéo');
+    // Story : publiée à tout moment (avant, pendant, après l'événement), visible 24 h
+    const story = c.body.story === true;
     const style = (TEXT_STYLES as readonly string[]).includes(str(c.body.style, 20)) ? str(c.body.style, 20) : 'plain';
     // Un fond coloré n'a de sens que pour un texte seul : avec des médias on garde le style « plain »
     const finalStyle = hasMedia ? 'plain' : style;
-    await rateLimit(`post:${u.id}`, 20, 60);
+    await rateLimit(story ? `story:${u.id}` : `post:${u.id}`, 20, 60);
     await rateLimit(`post-day:${u.id}`, 100, 24 * 60);
     let ev: EventItem | null = null;
     const eventRef = str(c.body.eventId, 80);
@@ -93,10 +96,11 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
       ev = await visibleEvent(c, eventRef);
       if (ev.organizerId !== orgId) fail(403, 'Cet événement n’appartient pas à votre organisation');
     }
-    if (body && (await one(`select 1 from posts where user_id = $1 and body = $2 and created_at > now() - interval '1 hour'`, [u.id, body]))) fail(409, 'Vous avez déjà publié ce texte');
+    if (!story && body && (await one(`select 1 from posts where user_id = $1 and body = $2 and kind = 'post' and created_at > now() - interval '1 hour'`, [u.id, body]))) fail(409, 'Vous avez déjà publié ce texte');
     const id = newId('po');
     await tx(async (q) => {
-      await q.query(`insert into posts (id, user_id, organizer_id, event_id, body, style) values ($1,$2,$3,$4,$5,$6)`, [id, u.id, orgId, ev?.id ?? null, body, finalStyle]);
+      await q.query(`insert into posts (id, user_id, organizer_id, event_id, body, style, kind, expires_at) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [id, u.id, orgId, ev?.id ?? null, body, finalStyle, story ? 'story' : 'post', story ? new Date(Date.now() + STORY_HOURS * 3600_000) : null]);
       await attachMedia(q, fail, 'post', id, u.id, rawMedia);
     });
     // Les abonnés de l'organisation sont prévenus
@@ -104,7 +108,7 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
       const orgRow = await one<{ name: string }>(`select data->>'name' as name from organizers where id = $1`, [orgId]);
       const ids = (await all<{ user_id: string }>(`select user_id from follows where organizer_id = $1 and user_id <> $2 limit 5000`, [orgId, u.id])).map((r) => r.user_id);
       for (let i = 0; i < ids.length; i += 100)
-        await notifyUsers(ids.slice(i, i + 100), { title: `${orgRow?.name ?? 'Un organisateur'} a publié`, body: (body || 'Nouvelle publication').slice(0, 100), url: '/fil', channel: 'updates' });
+        await notifyUsers(ids.slice(i, i + 100), { title: `${orgRow?.name ?? 'Un organisateur'} ${story ? 'a ajouté une story' : 'a publié'}`, body: (body || (story ? 'Nouvelle story' : 'Nouvelle publication')).slice(0, 100), url: '/fil', channel: 'updates' });
     } catch (e) {
       console.error('[posts] notification', e);
     }
@@ -128,8 +132,49 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     if (!o) fail(404, 'Organisateur introuvable');
     const before = c.query.before && !Number.isNaN(Date.parse(c.query.before)) ? new Date(c.query.before).toISOString() : null;
     const rows = await all<PostRow>(
-      `${postSelect(3)} where p.organizer_id = $1 and not p.hidden and ($2::timestamptz is null or p.created_at < $2) order by p.created_at desc limit 20`, [o!.id, before, c.user?.id ?? '']);
+      `${postSelect(3)} where p.organizer_id = $1 and p.kind = 'post' and not p.hidden and ($2::timestamptz is null or p.created_at < $2) order by p.created_at desc limit 20`, [o!.id, before, c.user?.id ?? '']);
     return { items: await postsOut(rows, c.user), hasMore: rows.length === 20 };
+  };
+
+  // ---------- Stories : publiées à tout moment par les organisations, visibles 24 h ----------
+  interface StoryGroup { org: { id: string; name: string; logo?: string; slug?: string; verified: boolean }; items: Awaited<ReturnType<typeof postsOut>>; seen: boolean; latest: string }
+  async function groupStories(rows: PostRow[], viewer: UserRow | null): Promise<StoryGroup[]> {
+    const items = await postsOut(rows, viewer);
+    const seenIds = viewer && rows.length ? new Set((await all<{ story_id: string }>(`select story_id from story_views where user_id = $1 and story_id = any($2)`, [viewer.id, rows.map((r) => r.id)])).map((x) => x.story_id)) : new Set<string>();
+    const by = new Map<string, StoryGroup>();
+    rows.forEach((r, i) => {
+      const k = r.organizer_id!;
+      const g = by.get(k) ?? { org: { id: k, name: r.org_name ?? 'Organisateur', logo: r.org_logo || undefined, slug: r.org_slug ?? undefined, verified: r.org_verified === true }, items: [], seen: true, latest: '' };
+      g.items.push(items[i]!);
+      if (!seenIds.has(r.id)) g.seen = false;
+      g.latest = r.created_at.toISOString();
+      by.set(k, g);
+    });
+    // Les stories pas encore vues d'abord, puis les plus récentes
+    return [...by.values()].sort((a, b) => (a.seen === b.seen ? (a.latest < b.latest ? 1 : -1) : a.seen ? 1 : -1));
+  }
+  const STORY_WHERE = `p.kind = 'story' and not p.hidden and p.expires_at > now() and p.organizer_id is not null`;
+  const myStories: Handler = async (c) => {
+    const u = auth(c);
+    const rows = await all<PostRow>(
+      `${postSelect(1)} where ${STORY_WHERE}
+         and (p.organizer_id in (select organizer_id from follows where user_id = $1) or p.organizer_id = (select organizer_id from users where id = $1))
+       order by p.created_at asc limit 300`, [u.id]);
+    return { groups: await groupStories(rows, u) };
+  };
+  const orgStories: Handler = async (c) => {
+    const o = await one<{ id: string }>(`select id from organizers where id = $1 or data->>'slug' = $1`, [c.params.id]);
+    if (!o) fail(404, 'Organisateur introuvable');
+    const rows = await all<PostRow>(`${postSelect(2)} where ${STORY_WHERE} and p.organizer_id = $1 order by p.created_at asc limit 60`, [o!.id, c.user?.id ?? '']);
+    return { groups: await groupStories(rows, c.user) };
+  };
+  const viewStory: Handler = async (c) => {
+    const u = auth(c);
+    await rateLimit(`storyview:${u.id}`, 300, 60);
+    const r = await one(`select 1 from posts where id = $1 and kind = 'story'`, [c.params.id]);
+    if (!r) fail(404, 'Story introuvable');
+    await db().query(`insert into story_views (story_id, user_id) values ($1,$2) on conflict do nothing`, [c.params.id, u.id]);
+    return null;
   };
 
   // ---------- « J'aime » ----------
@@ -254,6 +299,9 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     ['POST', '/posts', createPost],
     ['DELETE', '/posts/:id', deletePost],
     ['GET', '/organizers/:id/posts', orgPosts],
+    ['GET', '/stories', myStories],
+    ['GET', '/organizers/:id/stories', orgStories],
+    ['POST', '/stories/:id/view', viewStory],
     ['POST', '/posts/:id/like', like(true)],
     ['DELETE', '/posts/:id/like', like(false)],
     ['GET', '/posts/:id/comments', listPostComments],
@@ -263,4 +311,11 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     ['DELETE', '/post-comments/:id/like', likePostComment(false)],
     ['POST', '/post-comments/:id/block', blockPostCommenter],
   ];
+}
+
+/** Supprime les stories expirées depuis plus d'un jour (et leurs médias). */
+export async function sweepStories(): Promise<number> {
+  const old = await all<{ id: string }>(`select id from posts where kind = 'story' and expires_at < now() - interval '1 day' limit 200`);
+  for (const r of old) await removePost(r.id);
+  return old.length;
 }

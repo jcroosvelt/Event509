@@ -133,6 +133,10 @@
   from { opacity: 0; transform: translateY(24px); }
   to { opacity: 1; transform: none; }
 }
+@keyframes storybar {
+  from { width: 0; }
+  to { width: 100%; }
+}
 @keyframes scanline {
   0%, 100% { top: 8%; }
   50% { top: 88%; }

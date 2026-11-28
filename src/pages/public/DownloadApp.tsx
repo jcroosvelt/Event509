@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Smartphone } from 'lucide-react';
 import { AppInstallInfo, useRelease } from '@/components/AppInstall';
-import { APK_PATH, isNewer } from '@/lib/appRelease';
+import { APK_PATH, isIosDevice, isNewer } from '@/lib/appRelease';
+import { IosInstallGuide } from '@/components/IosInstall';
 import { inApp, postApp, useAppBuild } from '@/lib/appBridge';
 import { useApp } from '@/store/app';
 import { useTitle } from '@/lib/hooks';
@@ -17,6 +18,15 @@ export default function DownloadApp() {
   const release = useRelease();
   const installed = useAppBuild();
   const inside = inApp();
+
+  if (isIosDevice())
+    return (
+      <div className="mx-auto max-w-xl px-4 pt-8 sm:px-6 lg:pt-12">
+        <h1 className="mb-1 flex items-center gap-2 text-3xl font-extrabold tracking-tight"><Smartphone className="h-7 w-7 text-brand-ink" aria-hidden /> {t('Application iPhone')}</h1>
+        <p className="mb-6 text-ink-soft">{t('Installez EVENT509 sur l’écran d’accueil de votre iPhone.')}</p>
+        <Card className="p-5 sm:p-6"><IosInstallGuide /></Card>
+      </div>
+    );
 
   if (!release)
     return (

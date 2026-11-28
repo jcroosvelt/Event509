@@ -25,7 +25,9 @@ import { boostRoutes, checkBoostPayment } from './boost.js';
 import { notifyFollowers, socialRoutes } from './social.js';
 import { ogImageResponse, robotsTxt, seoPageResponse, sitemapResponse } from './seo.js';
 import { mediaRoutes, sweepMedia } from './media.js';
-import { postRoutes } from './posts.js';
+import { postRoutes, sweepStories } from './posts.js';
+import { assessOrder, ipHashOf, recordSignal } from './fraud.js';
+import { claimReferral, loyaltyEnding, loyaltyOf, referralOf, rewardReferralForOrder } from './loyalty.js';
 import { communityRoutes, notifyWaitlist, sweepWaitlists } from './community.js';
 import { devApiRoutes, fireWebhooks } from './devapi.js';
 import { appReleaseRoutes } from './apprelease.js';
@@ -730,6 +732,15 @@ const createOrder: Handler = async (c) => {
         // Lien de suivi : gardé seulement s'il existe et appartient à l'organisateur de l'événement
         src: srcCode || undefined, marketingOptIn: b.marketingOptIn === true ? true : undefined,
       };
+      // Détection de fraude à la carte : un risque élevé est refusé, un risque moyen passe et l'administration est prévenue
+      if (process.env.FRAUD_DISABLED !== '1' && me && order.total > 0 && (ONLINE_METHODS as readonly string[]).includes(b.method)) {
+        const ipHash = ipHashOf(c.ip);
+        const amountHTG = order.currency === 'USD' ? order.total * USD_TO_HTG : order.total;
+        const risk = await assessOrder({ userId: me.id, ipHash, email: buyer.email, amountHTG, qty: count });
+        const blocked = risk.level === 'high';
+        await recordSignal({ orderId: blocked ? null : order.id, userId: me.id, ipHash, email: buyer.email, amountHTG, risk, blocked }).catch((e) => console.error('[fraud]', e));
+        if (blocked) fail(403, 'Paiement refusé par mesure de sécurité. Réessayez dans quelques minutes ou contactez le support si vous pensez à une erreur.', 'fraud_blocked');
+      }
       await q.query(`insert into orders (id, event_id, user_id, buyer_email, status, created_at, data, access_key) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [order.id, order.eventId, c.user?.id ?? null, buyer.email, order.status, order.createdAt, JSON.stringify(order), accessKey]);
 
@@ -1469,6 +1480,7 @@ const checkin: Handler = async (c) => {
   const ev = async (id: string) => (await eventById(id)) ?? undefined;
   if (done) {
     await act(c, orgId, 'Entrée validée', done.data.code);
+    await safely(() => rewardReferralForOrder(done.data.orderId));
     await fireWebhooks(orgId, 'ticket.checked_in', { ticketId: done.data.id, eventId: done.data.eventId, checkedInAt: done.data.checkedInAt });
     return { ok: true, attendee: toAttendee(done.data, await ev(done.data.eventId)) };
   }
@@ -1539,6 +1551,7 @@ const checkinSync: Handler = async (c) => {
        returning t.data`, [orgId, scan.code, s.eventId, u.id, agentName, s.at]);
     if (done) {
       await fireWebhooks(orgId, 'ticket.checked_in', { ticketId: done.data.id, eventId: done.data.eventId, checkedInAt: done.data.checkedInAt });
+      await safely(() => rewardReferralForOrder(done.data.orderId));
       results.push({ code: scan.code, result: 'accepted' });
       continue;
     }
@@ -1664,6 +1677,61 @@ const eventStats: Handler = async (c) => {
     ].filter((s) => s.share > 0),
     checkins: { done: tickets.filter((t) => t.status === 'used').length, total: tickets.length },
     views: e!.views,
+  };
+};
+
+/**
+ * Rapport après événement : ventes, présence, pic d'arrivée, avis et communauté, nouveaux acheteurs et fidèles.
+ * Disponible dès que l'événement a commencé (avec des chiffres provisoires tant qu'il n'est pas fini).
+ */
+const eventReport: Handler = async (c) => {
+  const orgId = org(c, 'dashboard');
+  const e = await eventById(c.params.id);
+  if (!e || (e.organizerId !== orgId && c.user!.role !== 'admin')) fail(404, 'Événement introuvable');
+  const ev = e!;
+  const orders = await docs<Order>(`select data from orders where event_id = $1 and status in ('paid', 'partially_refunded')`, [ev.id]);
+  const refunded = Number((await one<{ n: string }>(`select count(*) as n from orders where event_id = $1 and status in ('refunded', 'partially_refunded')`, [ev.id]))?.n ?? 0);
+  const qty = (o: Order) => o.items.reduce((a, it) => a + it.qty, 0);
+  const days = new Map<string, number>();
+  for (const o of orders) days.set(o.createdAt.slice(0, 10), (days.get(o.createdAt.slice(0, 10)) ?? 0) + qty(o));
+  const daily = [...days.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, tickets]) => ({ date, tickets }));
+  const buyers = await one<{ total: string; back: string }>(
+    `select count(distinct lower(o.buyer_email)) as total,
+            count(distinct lower(o.buyer_email)) filter (where exists (
+              select 1 from orders p join events pe on pe.id = p.event_id
+               where lower(p.buyer_email) = lower(o.buyer_email) and pe.organizer_id = $2 and pe.id <> $1 and p.status in ('paid', 'partially_refunded') and p.created_at < o.created_at)) as back
+       from orders o where o.event_id = $1 and o.status in ('paid', 'partially_refunded')`, [ev.id, ev.organizerId]);
+  const tk = await one<{ total: string; entered: string; offline: string; first: Date | null; last: Date | null }>(
+    `select count(*) as total, count(*) filter (where status = 'used') as entered, count(*) filter (where status = 'used' and data->>'checkedInOffline' = 'true') as offline,
+            min(checked_in_at) as first, max(checked_in_at) as last
+       from tickets where event_id = $1 and status in ('valid', 'used')`, [ev.id]);
+  const buckets = await all<{ at: Date; n: string }>(
+    `select date_trunc('hour', checked_in_at) + floor(extract(minute from checked_in_at) / 30) * interval '30 minutes' as at, count(*) as n
+       from tickets where event_id = $1 and status = 'used' and checked_in_at is not null group by 1 order by 1`, [ev.id]);
+  const peak = buckets.reduce<{ at: Date; n: number } | null>((m, b) => (!m || Number(b.n) > m.n ? { at: b.at, n: Number(b.n) } : m), null);
+  const rating = await one<{ avg: string | null; n: string }>(`select avg(rating) as avg, count(*) as n from reviews where event_id = $1`, [ev.id]);
+  const comments = Number((await one<{ n: string }>(`select count(*) as n from event_comments where event_id = $1 and not hidden`, [ev.id]))?.n ?? 0);
+  const photos = Number((await one<{ n: string }>(`select count(*) as n from event_photos where event_id = $1 and not hidden`, [ev.id]))?.n ?? 0);
+  const dup = Number((await one<{ n: string }>(`select count(*) as n from checkin_conflicts where event_id = $1`, [ev.id]))?.n ?? 0);
+  const gross = orders.reduce((a, o) => a + (o.subtotal - o.discount), 0);
+  const total = Number(tk?.total ?? 0);
+  const entered = Number(tk?.entered ?? 0);
+  return {
+    event: { id: ev.id, slug: ev.slug, title: ev.title, start: ev.start, end: ev.end, status: ev.status, currency: ev.currency },
+    ended: Date.parse(ev.end) < Date.now(),
+    sales: {
+      orders: orders.length, tickets: orders.reduce((a, o) => a + qty(o), 0), gross: Math.round(gross * 100) / 100, discounts: Math.round(orders.reduce((a, o) => a + o.discount, 0) * 100) / 100,
+      refundedOrders: refunded, viaPromo: orders.filter((o) => o.promoCode).length, viaAmbassador: orders.filter((o) => o.referral).length,
+      byType: ev.tickets.map((t) => ({ id: t.id, name: t.name, sold: t.sold, quota: t.quota, price: t.price })), daily,
+      buyers: Number(buyers?.total ?? 0), returningBuyers: Number(buyers?.back ?? 0),
+    },
+    attendance: {
+      tickets: total, entered, noShow: Math.max(0, total - entered), rate: total ? entered / total : 0,
+      firstEntry: tk?.first?.toISOString() ?? null, lastEntry: tk?.last?.toISOString() ?? null,
+      peakAt: peak?.at.toISOString() ?? null, peakCount: peak?.n ?? 0, offlineEntries: Number(tk?.offline ?? 0), duplicates: dup,
+      series: buckets.map((b) => ({ at: b.at.toISOString(), n: Number(b.n) })),
+    },
+    community: { rating: rating?.avg ? Math.round(Number(rating.avg) * 10) / 10 : null, ratings: Number(rating?.n ?? 0), comments, photos, views: ev.views ?? 0 },
   };
 };
 
@@ -2763,6 +2831,15 @@ const runReminders: Handler = async (c) => {
   const premium = await premiumMaintenance().catch((e) => (console.error('[premium] maintenance', e), null));
   await sweepWaitlists().catch(() => 0);
   await sweepMedia().catch(() => 0);
+  await sweepStories().catch(() => 0);
+  // Badge « Fidèle » : rappel 7 jours avant la fin (un événement de plus le renouvelle pour 3 mois)
+  for (const r of await loyaltyEnding().catch(() => [])) {
+    if (await claimOnce(`loyal-end:${r.user_id}:${r.until.toISOString().slice(0, 10)}`)) await safely(() => notifyUsers([r.user_id], { title: 'Votre badge Fidèle se termine bientôt', body: 'Venez à un événement avant la fin pour le renouveler 3 mois de plus.', url: '/compte', channel: 'updates' }));
+  }
+  // Rapport après événement : l'équipe est prévenue quand un événement vient de se terminer (dans les 2 derniers jours)
+  for (const ev of await docs<EventItem>(`select data from events where status in ('published', 'ended') and start_at < now() - interval '12 hours' and start_at > now() - interval '3 days'`).catch(() => [] as EventItem[])) {
+    if (await claimOnce(`report:${ev.id}`)) await safely(async () => { await notifyUsers(await organizerUserIds(ev.organizerId), { title: 'Le rapport de votre événement est prêt', body: `${ev.title} : ventes, présence, pic d’arrivée et avis.`, url: `/organisateur/evenements/${ev.id}/rapport`, channel: 'updates' }); });
+  }
   // Sans clé Firebase, les rappels arrivent quand même dans la boîte de notifications du compte (site et application)
   await db().query(`delete from inbox where created_at < now() - interval '90 days'`).catch(() => null);
   const nowLocal = new Date().toLocaleString('sv-SE', { timeZone: 'America/Port-au-Prince' }).replace(' ', 'T');
@@ -2816,6 +2893,15 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ['GET', '/bootstrap', bootstrap],
   ['GET', '/me/inbox', myInbox],
+  ['GET', '/me/loyalty', async (c) => loyaltyOf(auth(c).id)],
+  ['GET', '/me/referral', async (c) => referralOf(auth(c).id)],
+  ['POST', '/me/referral/claim', async (c) => {
+    const u = auth(c);
+    await rateLimit(`refclaim:${u.id}`, 10, 60);
+    const err = await claimReferral(u.id, str(c.body.code, 20));
+    if (err) fail(409, err);
+    return referralOf(u.id);
+  }],
   ['POST', '/tickets/:id/invite', inviteTicket],
   ['GET', '/invites/:token', peekInvite],
   ['POST', '/invites/:token/accept', acceptInvite],
@@ -2876,6 +2962,22 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ['DELETE', '/org/events/:id', deleteEvent],
   ['GET', '/org/events/:id/stats', eventStats],
   ['GET', '/org/events/:id/live', eventLive],
+  ['GET', '/org/events/:id/report', eventReport],
+  ['GET', '/admin/fraud', async (c) => {
+    admin(c);
+    const lv = c.query.level === 'high' ? 'high' : c.query.level === 'medium' ? 'medium' : null;
+    const rows = await all<{ id: string; order_id: string | null; user_id: string; name: string | null; email: string; amount_htg: number; score: number; level: string; reasons: string[]; blocked: boolean; reviewed_at: Date | null; created_at: Date }>(
+      `select s.id, s.order_id, s.user_id, u.data->>'name' as name, s.email, s.amount_htg, s.score, s.level, s.reasons, s.blocked, s.reviewed_at, s.created_at
+         from order_signals s join users u on u.id = s.user_id where s.level <> 'low' and ($1::text is null or s.level = $1) and ($2::boolean or s.reviewed_at is null)
+        order by s.created_at desc limit 200`, [lv, c.query.all === '1']);
+    return rows.map((r) => ({ id: r.id, orderId: r.order_id, userId: r.user_id, name: r.name ?? '', email: r.email, amountHTG: r.amount_htg, score: r.score, level: r.level, reasons: r.reasons, blocked: r.blocked, reviewed: !!r.reviewed_at, createdAt: r.created_at.toISOString() }));
+  }],
+  ['POST', '/admin/fraud/:id/review', async (c) => {
+    const u = admin(c);
+    const r = await one(`update order_signals set reviewed_at = now(), reviewed_by = $2 where id = $1 returning id`, [c.params.id, u.id]);
+    if (!r) fail(404, 'Signal introuvable');
+    return null;
+  }],
   ['PUT', '/org/profile', saveOrganizer],
   ['GET', '/org/attendees', attendees],
   ['POST', '/org/checkin/lookup', checkinLookup],

@@ -26,6 +26,8 @@ import type { Report, TicketType } from '@/types';
 import { intlLocale } from '@/lib/i18n';
 import { withTierPrices } from '@/lib/pricing';
 import { InviteBanner } from '@/components/InviteFriend';
+import { StoriesBar } from '@/components/Stories';
+import { getOrgStories, type StoryGroup } from '@/services/community';
 
 export function ticketAvailability(tt: TicketType) {
   const now = new Date();
@@ -240,10 +242,14 @@ export default function EventDetail() {
 
           <InviteBanner />
 
+          {org && !DEMO && <OrgStories orgId={org.id} />}
+
           <section aria-labelledby="h-about">
             <SectionHeader id="h-about" title={t('À propos')} />
             <p className="whitespace-pre-line leading-relaxed text-ink-soft">{ev.description}</p>
           </section>
+
+          <PracticalInfo ev={ev} />
 
           {needsOcc && (
             <section id="dates" aria-labelledby="h-dates">
@@ -452,6 +458,47 @@ export default function EventDetail() {
 }
 
 /** Note moyenne et avis des participants (visible dès qu'il y en a). */
+/** Stories de l'organisateur (publiées à tout moment, visibles 24 h). */
+function OrgStories({ orgId }: { orgId: string }) {
+  const [groups, setGroups] = useState<StoryGroup[]>([]);
+  const load = () => { getOrgStories(orgId).then(setGroups).catch(() => setGroups([])); };
+  useEffect(load, [orgId]);
+  return groups.length ? <StoriesBar groups={groups} reload={load} /> : null;
+}
+
+/** Informations pratiques et questions fréquentes : tout ce qu'il faut savoir avant d'acheter. */
+function PracticalInfo({ ev }: { ev: import('@/types').EventItem }) {
+  const { t } = useApp();
+  const mins = Math.max(0, Math.round((Date.parse(ev.end) - Date.parse(ev.start)) / 60000));
+  const dur = mins >= 1440 ? t('{n} jour(s)', { n: Math.round(mins / 1440) }) : mins >= 60 ? t('{h} h {m} min', { h: Math.floor(mins / 60), m: mins % 60 }) : t('{m} min', { m: mins });
+  const refund = eventRefundDays(ev);
+  const faq: [string, string][] = [
+    [t('Comment entrer ?'), ev.online ? t('Le lien de l’événement est envoyé après l’achat et reste dans votre billet.') : t('Présentez le QR code de votre billet à l’entrée, depuis votre téléphone (même sans connexion) ou imprimé. Chaque billet a son propre QR et n’est valable qu’une fois.')],
+    [t('Puis-je offrir ou transférer un billet ?'), t('Oui : depuis votre billet, invitez un ami (il reçoit son propre billet avec un nouveau QR) ou transférez-le par e-mail.')],
+    [t('Puis-je être remboursé ?'), refund === 0 ? t('Aucun remboursement, sauf si l’événement est annulé : dans ce cas tout le monde est remboursé automatiquement.') : t('Oui, jusqu’à {n} jour(s) avant l’événement. Si l’événement est annulé, vous êtes remboursé automatiquement.', { n: refund })],
+    [t('Le prix peut-il changer ?'), t('Certains billets ont des tarifs de lancement : le prix augmente à une date ou quand le nombre de billets à ce prix est atteint.')],
+  ];
+  return (
+    <section aria-labelledby="h-info">
+      <SectionHeader id="h-info" title={t('Infos pratiques')} />
+      <dl className="grid gap-2 text-sm sm:grid-cols-2">
+        <div className="rounded-2xl bg-canvas p-3"><dt className="text-xs text-ink-muted">{t('Durée')}</dt><dd className="font-semibold">{dur}</dd></div>
+        <div className="rounded-2xl bg-canvas p-3"><dt className="text-xs text-ink-muted">{t('Billets par personne')}</dt><dd className="font-semibold">{t('Jusqu’à {n}', { n: ev.maxPerPerson })}</dd></div>
+        <div className="rounded-2xl bg-canvas p-3"><dt className="text-xs text-ink-muted">{t('Remboursement')}</dt><dd className="font-semibold">{refund === 0 ? t('Sauf annulation') : t('Jusqu’à {n} j avant', { n: refund })}</dd></div>
+        <div className="rounded-2xl bg-canvas p-3"><dt className="text-xs text-ink-muted">{t('Billet')}</dt><dd className="font-semibold">{t('QR code personnel, transférable')}</dd></div>
+      </dl>
+      <div className="mt-3 divide-y divide-line rounded-2xl border border-line">
+        {faq.map(([q, a]) => (
+          <details key={q} className="group p-4">
+            <summary className="cursor-pointer list-none font-semibold marker:hidden">{q}</summary>
+            <p className="mt-2 text-sm text-ink-soft">{a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function ReviewsSection({ eventId }: { eventId: string }) {
   const { t, lang } = useApp();
   const [tick, setTick] = useState(0);

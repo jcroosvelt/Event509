@@ -6,10 +6,18 @@ import './index.css';
 import App from './App';
 import { AppProvider } from './store/app';
 import { DEMO, hydrate } from './services/api';
+import { isIosDevice } from './lib/appRelease';
 import { initPush } from './lib/push';
 
 // Jamais d'invitation PWA du navigateur : seule l'application Android (APK) est proposée, par le site lui-même
 window.addEventListener('beforeinstallprompt', (e) => e.preventDefault());
+// Le manifeste web (écran d'accueil) n'est lié que sur iPhone et iPad : Android garde l'application APK, jamais l'installation du navigateur
+if (isIosDevice()) {
+  const l = document.createElement('link');
+  l.rel = 'manifest';
+  l.href = '/manifest.webmanifest';
+  document.head.appendChild(l);
+}
 
 /** Au passage démo → serveur, les données de démonstration gardées sur l'appareil sont effacées. */
 function resetDemoStorage() {

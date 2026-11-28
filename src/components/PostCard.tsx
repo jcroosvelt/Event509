@@ -188,6 +188,7 @@ export function PostComposer({ onDone }: { onDone: () => void }) {
   const [stickers, setStickers] = useState<string[]>([]);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [story, setStory] = useState(false);
   const ready = text.trim() || files.length || stickers.length;
   const send = async () => {
     setBusy(true);
@@ -195,8 +196,8 @@ export function PostComposer({ onDone }: { onDone: () => void }) {
       const media: MediaIn[] = [];
       for (const f of files) media.push({ fileId: (await uploadMedia(f)).fileId });
       for (const s of stickers) media.push({ kind: 'sticker', sticker: s });
-      await createPost(text, style, media);
-      setText(''); setFiles([]); setStickers([]); setStyle('plain');
+      await createPost(text, style, media, story);
+      setText(''); setFiles([]); setStickers([]); setStyle('plain'); setStory(false);
       onDone();
     } catch (e) {
       toast(e instanceof Error ? e.message : t('Action impossible. Réessayez.'), 'error');
@@ -206,7 +207,7 @@ export function PostComposer({ onDone }: { onDone: () => void }) {
   };
   return (
     <Card className="mb-5">
-      <h2 className="mb-2 font-bold">{t('Nouvelle publication')}</h2>
+      <h2 className="mb-2 font-bold">{story ? t('Nouvelle story') : t('Nouvelle publication')}</h2>
       <Textarea rows={4} value={text} maxLength={2000} placeholder={t('Quoi de neuf ?')} aria-label={t('Quoi de neuf ?')} onChange={(e) => setText(e.target.value)} />
       {text.trim() && files.length === 0 && style !== 'plain' && <div className="mt-2"><StyledText text={text} style={style} /></div>}
       {(files.length > 0 || stickers.length > 0) && (
@@ -236,7 +237,8 @@ export function PostComposer({ onDone }: { onDone: () => void }) {
         </div>
         <Button loading={busy} disabled={!ready} onClick={() => void send()}>{t('Publier')}</Button>
       </div>
-      <p className="mt-2 text-xs text-ink-muted">{t('Vos abonnés sont prévenus.')}</p>
+      <label className="mt-2 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={story} onChange={(e) => setStory(e.target.checked)} className="h-4 w-4" /> {t('Publier en story (visible 24 h)')}</label>
+      <p className="mt-1 text-xs text-ink-muted">{story ? t('Une story disparaît après 24 h. Vos abonnés sont prévenus.') : t('Vos abonnés sont prévenus.')}</p>
     </Card>
   );
 }

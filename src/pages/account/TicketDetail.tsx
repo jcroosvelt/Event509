@@ -15,6 +15,7 @@ import { Badge, Button, Card, Field, Input, Modal } from '@/components/ui';
 import { EventCover } from '@/components/events';
 import { statusLabel, useSessionLabel } from '@/components/TicketCard';
 import { safeHref } from '@/lib/safeUrl';
+import { downloadICS } from '@/lib/export';
 import { InviteFriend } from '@/components/InviteFriend';
 
 export default function TicketDetail() {
@@ -173,6 +174,7 @@ export default function TicketDetail() {
             <Button variant="ghost" onClick={() => setTransferOpen(true)}><Send className="h-4 w-4" aria-hidden /> {t('Transférer')}</Button>
             <Button variant="ghost" onClick={() => setResaleOpen(true)}><Tag className="h-4 w-4" aria-hidden /> {t('Revendre')}</Button>
             <InviteFriend ticketId={tk.id} eventTitle={ev.title} />
+            <Button variant="ghost" onClick={() => downloadICS({ title: ev.title, start: ev.start, end: ev.end, location: ev.venue ? `${ev.venue.name}, ${ev.venue.city}` : ev.online?.platform, description: ev.description })}><CalendarDays className="h-4 w-4" aria-hidden /> {t('Ajouter au calendrier')}</Button>
           </Card>
         </>
       )}

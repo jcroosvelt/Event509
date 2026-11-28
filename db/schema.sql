@@ -934,3 +934,55 @@ create table if not exists checkin_conflicts (
   created_at timestamptz not null default now()
 );
 create index if not exists checkin_conflicts_event on checkin_conflicts(event_id);
+
+-- Stories : publications des organisations visibles 24 h ; « vues » pour l'anneau des stories non vues
+alter table posts add column if not exists kind text not null default 'post';
+alter table posts add column if not exists expires_at timestamptz;
+create index if not exists posts_story on posts(organizer_id, created_at desc) where kind = 'story';
+create table if not exists story_views (
+  story_id text not null references posts(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  seen_at timestamptz not null default now(),
+  primary key (story_id, user_id)
+);
+
+-- Parrainage entre membres : code personnel ; à la première entrée réelle du filleul, 1 événement bonus (badge Fidèle) pour les deux
+create table if not exists member_codes (
+  code text primary key,
+  user_id text not null unique references users(id) on delete cascade
+);
+create table if not exists referrals (
+  referred_id text primary key references users(id) on delete cascade,
+  referrer_id text not null references users(id) on delete cascade,
+  code text not null,
+  created_at timestamptz not null default now(),
+  rewarded_at timestamptz
+);
+create index if not exists referrals_referrer on referrals(referrer_id);
+create table if not exists referral_bonus (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  referral_id text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists referral_bonus_user on referral_bonus(user_id);
+
+-- Détection de fraude à la carte : un signal par commande payante en ligne (empreinte de connexion, jamais l'adresse IP)
+create table if not exists order_signals (
+  id text primary key,
+  order_id text,
+  user_id text not null references users(id) on delete cascade,
+  ip_hash text not null default '',
+  email text not null default '',
+  amount_htg integer not null default 0,
+  score integer not null,
+  level text not null check (level in ('low', 'medium', 'high')),
+  reasons jsonb not null default '[]',
+  blocked boolean not null default false,
+  reviewed_at timestamptz,
+  reviewed_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists order_signals_user on order_signals(user_id, created_at desc);
+create index if not exists order_signals_ip on order_signals(ip_hash, created_at desc);
+create index if not exists order_signals_level on order_signals(level, created_at desc) where level <> 'low';
