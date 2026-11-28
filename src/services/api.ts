@@ -1520,10 +1520,16 @@ export const peekInvite = (token: string) => http<InvitePreview>(`/invites/${enc
 export const acceptInvite = (token: string) => http<{ ticketId: string; code: string; eventSlug: string; orderLink: string }>(`/invites/${encodeURIComponent(token)}/accept`, { method: 'POST', body: '{}' });
 
 /** Contrôle sans connexion : option de l'événement, clé en cours (rotation) et limite de conservation de la copie locale. */
-export const getOfflineInfo = (eventId: string) => http<{ enabled: boolean; epoch: number; expiresAt: string }>(`/org/checkin/offline?eventId=${encodeURIComponent(eventId)}`);
+export const getOfflineInfo = async (eventId: string) => (DEMO ? { enabled: true, epoch: 1, expiresAt: '' } : http<{ enabled: boolean; epoch: number; expiresAt: string }>(`/org/checkin/offline?eventId=${encodeURIComponent(eventId)}`));
 /** Rotation : change la clé ; les téléphones de l'équipe effacent leur copie de la liste au prochain contact. */
 export const rotateOfflineKey = (eventId: string) => http<{ epoch: number }>(`/org/events/${encodeURIComponent(eventId)}/offline/rotate`, { method: 'POST', body: '{}' });
 export interface SyncResult { code: string; result: 'accepted' | 'duplicate' | 'unknown' | 'invalid' | 'inactive' | 'wrong_event'; firstAt?: string; firstBy?: string; reason?: string }
 /** Envoi des entrées validées hors ligne : chaque scan est rejoué à l'heure où il a eu lieu ; les doublons sont signalés. */
-export const syncScans = (scans: { code: string; at: string; eventId: string }[], epoch: number) =>
-  http<{ results: SyncResult[]; accepted: number; duplicates: number; refused: number }>('/org/checkin/sync', { method: 'POST', body: JSON.stringify({ scans, epoch }) });
+export const syncScans = async (scans: { code: string; at: string; eventId: string }[], epoch: number) => {
+  if (DEMO) {
+    const results: SyncResult[] = [];
+    for (const s of scans) results.push({ code: s.code, result: (await verifyTicket(s.code, s.eventId)).ok ? 'accepted' : 'duplicate' });
+    return { results, accepted: results.filter((r) => r.result === 'accepted').length, duplicates: results.filter((r) => r.result === 'duplicate').length, refused: 0 };
+  }
+  return http<{ results: SyncResult[]; accepted: number; duplicates: number; refused: number }>('/org/checkin/sync', { method: 'POST', body: JSON.stringify({ scans, epoch }) });
+};

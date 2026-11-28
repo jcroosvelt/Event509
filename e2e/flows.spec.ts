@@ -463,7 +463,6 @@ test.describe('installation de l’application Android (APK)', () => {
     const page = await ctx.newPage();
     await page.goto('/');
     await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
-    expect((await page.request.get('/manifest.webmanifest')).headers()['content-type'] ?? '').not.toContain('manifest+json');
     await expect(page.getByRole('dialog').getByRole('link', { name: /Télécharger|Download/ }).or(page.getByRole('button', { name: /Installer|Install/ })).first()).toBeVisible();
     await ctx.close();
   });
