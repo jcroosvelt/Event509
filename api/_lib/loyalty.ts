@@ -89,7 +89,8 @@ export async function referralCodeOf(userId: string): Promise<string> {
  * Crédit de parrainage (payé par EVENT509, utilisable sur les billets de la plateforme) :
  *  - 3 invités qui ont payé : 1 000 HTG ; 10 invités qui ont payé : 5 000 HTG au total (4 000 de plus).
  *  - Un invité « a payé » : il a une commande payée d'au moins 500 HTG (jamais un événement gratuit, ni un billet offert, ni une commande réglée
- *    avec du crédit), vieille d'au moins 3 jours et non remboursée.
+ *    avec du crédit), vieille d'au moins 3 jours, non remboursée, et dont la période de remboursement est close (sinon on pourrait payer, attendre
+ *    puis se faire rembourser en gardant le crédit du parrain).
  */
 export const REF_TIERS = [{ n: 3, total: 1000 }, { n: 10, total: 5000 }] as const;
 export const REF_MIN_HTG = 500;
@@ -99,8 +100,9 @@ export const REF_HOLD_DAYS = 3;
 export async function qualifiedInvitees(userId: string): Promise<number> {
   const r = await one<{ n: string }>(
     `select count(*) as n from referrals r where r.referrer_id = $1 and exists (
-       select 1 from orders o where o.user_id = r.referred_id and o.status in ('paid', 'partially_refunded')
+       select 1 from orders o join events e on e.id = o.event_id where o.user_id = r.referred_id and o.status in ('paid', 'partially_refunded')
          and o.created_at < now() - interval '${REF_HOLD_DAYS} days' and coalesce(o.data->>'loyaltyGift', '') <> 'true'
+         and e.start_at - make_interval(days => least(coalesce((e.data->>'refundDays')::int, 30), 30)) < now()
          and (case when o.data->>'currency' = 'USD' then (o.data->>'total')::numeric * ${USD_TO_HTG} else (o.data->>'total')::numeric end) >= ${REF_MIN_HTG})`, [userId]);
   return Number(r?.n ?? 0);
 }

@@ -132,3 +132,24 @@ Contrôle automatique des secrets et des dépendances à chaque envoi (`security
 - [x] Fichiers exposés : aucun
 - [x] Historique git : aucun secret serveur
 - [~] Révocation des clés : aucune clé compromise à révoquer ; restriction de la clé Firebase à faire (A14)
+
+## Audit complet du 28 novembre 2026 (après les étapes 1 à 8)
+
+**Méthode** : `npm audit` (production), recherche de secrets dans tout l'historique, test automatique d'accès anonyme sur les 170 routes, lecture ligne à ligne du code récent (crédit de parrainage, billet offert, stories, contrôle sans connexion, fraude, rapport), en-têtes HTTP du site en ligne (lecture seule), schéma et index de la base de production (lecture + 3 index additifs).
+
+**Résultat** : 0 vulnérabilité de dépendance ; aucun secret (l'alerte `api/dbrole.test.ts` était un faux mot de passe de test de 6 caractères, ajouté aux exceptions du scanner) ; en-têtes solides (CSP sans script externe, HSTS préchargé, `frame-ancestors 'none'`, `nosniff`, Referrer-Policy, Permissions-Policy) ; seules 11 routes répondent sans connexion, toutes publiques par conception (santé, catalogue, SEO, aperçu d'invitation, validation de code promo, webhook de paiement re-vérifié, revente, géolocalisation, mentions légales) — `tests/api/anon-scan.test.ts` fait désormais échouer le build si une nouvelle route s'ouvre sans connexion.
+
+**Failles corrigées pendant l'audit**
+1. *Crédit de parrainage dépensé deux fois* : deux achats simultanés sur deux événements pouvaient utiliser le même crédit. Corrigé par un verrou par personne.
+2. *Billet offert Fidèle pris deux fois* : deux demandes simultanées pouvaient obtenir deux billets. Corrigé par un verrou par personne et une revérification dans la transaction.
+3. *Parrainage : payer, attendre, se faire rembourser* : le crédit du parrain restait acquis après le remboursement de l'invité. Un invité ne compte maintenant qu'une fois la période de remboursement de son billet terminée (ou l'événement passé).
+4. *Index manquants* : `orders(user_id)` et `tickets(order_id)` (lectures par compte : billets, fidélité, parrainage) — ajoutés au schéma et à la base de production (aucune commande à ce jour, donc sans effet sur les données).
+5. *Option de test* `FRAUD_DISABLED` : sans effet en production (`VERCEL_ENV=production`).
+
+**Points à surveiller (non corrigés)**
+- Un remboursement d'une commande payée en partie avec du crédit ne rend pas la partie crédit.
+- Les seuils de la détection de fraude sont posés au jugé : un vrai acheteur peut être refusé (message clair) ; à ajuster avec les premiers cas réels (page /admin/fraude).
+- Le contrôle sans connexion garde la liste des participants sur le téléphone : limité à 12 h après l'événement, effacée au changement de clé, mais un téléphone volé reste un risque (expliqué à l'organisateur).
+- Le lecteur de stories (fenêtre plein écran) n'a pas de piège à focus ni de test d'accessibilité automatique ; les nouvelles pages (rapport, fraude) ne sont pas dans le test axe.
+- `api/_lib/routes.ts` fait plus de 3 100 lignes : à découper par domaine pour faciliter les relectures.
+- Reste de l'audit du 25/11 : clé Firebase à restreindre, rôle de base de données limité, décision sur la clé de signature Android.

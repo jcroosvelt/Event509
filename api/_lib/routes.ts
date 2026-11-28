@@ -722,6 +722,7 @@ const createOrder: Handler = async (c) => {
       let payTotal = fb.total;
       let creditHTG = 0;
       if (b.useCredit === true && me && fb.total > 0) {
+        await q.query(`select pg_advisory_xact_lock(hashtext($1))`, [`credit:${me.id}`]);
         const balance = await creditBalance(me.id, q);
         const wantHTG = Math.round(cur === 'USD' ? fb.total * USD_TO_HTG : fb.total);
         creditHTG = Math.min(balance, wantHTG);
@@ -747,7 +748,7 @@ const createOrder: Handler = async (c) => {
       };
       if (creditHTG > 0) await q.query(`insert into credit_uses (id, user_id, order_id, amount_htg) values ($1,$2,$3,$4)`, [newId('cu'), me!.id, order.id, creditHTG]);
       // Détection de fraude à la carte : un risque élevé est refusé, un risque moyen passe et l'administration est prévenue
-      if (process.env.FRAUD_DISABLED !== '1' && me && order.total > 0 && (ONLINE_METHODS as readonly string[]).includes(b.method)) {
+      if (!(process.env.FRAUD_DISABLED === '1' && process.env.VERCEL_ENV !== 'production') && me && order.total > 0 && (ONLINE_METHODS as readonly string[]).includes(b.method)) {
         const ipHash = ipHashOf(c.ip);
         const amountHTG = order.currency === 'USD' ? order.total * USD_TO_HTG : order.total;
         const risk = await assessOrder({ userId: me.id, ipHash, email: buyer.email, amountHTG, qty: count });
@@ -1103,6 +1104,9 @@ const claimLoyaltyGift: Handler = async (c) => {
   const eventId = str(c.body.eventId, 80);
   const ttId = str(c.body.ticketTypeId, 60);
   const out = await tx(async (q) => {
+    // Un seul billet offert par période, même si deux demandes arrivent en même temps : verrou par personne puis revérification
+    await q.query(`select pg_advisory_xact_lock(hashtext($1))`, [`gift:${u.id}`]);
+    if (await one(`select 1 from loyalty_gifts where user_id = $1 and created_at > now() - interval '3 months'`, [u.id], q)) fail(409, 'Votre billet offert est déjà utilisé', 'gift_used');
     const row = await one<{ data: EventItem }>(`select data from events where id = $1 for update`, [eventId], q);
     const ev = row?.data;
     if (!ev || ev.status !== 'published') fail(404, 'Cet événement n’est pas en vente');

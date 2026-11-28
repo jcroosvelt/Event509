@@ -78,7 +78,7 @@ describe.skipIf(!DB)('parrainage, rapport, fraude', () => {
   it('crédit de parrainage : 3 invités qui ont payé = 1 000 HTG, 10 = 5 000 HTG, dépensé sur les billets, rendu si le paiement est abandonné', async () => {
     const org = await orgSetup('c');
     const godfather = await mk('g');
-    const paidEv = await call('PUT', '/org/events', body(`Payante ${tag}c`, 1000), org.token);
+    const paidEv = await call('PUT', '/org/events', { ...body(`Payante ${tag}c`, 1000), refundDays: 0 }, org.token);
     expect(paidEv.status, JSON.stringify(paidEv.body)).toBe(200);
     const code = (await call('GET', '/me/referral', undefined, godfather.token)).body.code as string;
     const invite = async (n: number, pay: boolean) => {
@@ -95,13 +95,20 @@ describe.skipIf(!DB)('parrainage, rapport, fraude', () => {
     await invite(1, true);
     await invite(2, true);
     expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ invited: 3, paid: 0, credit: 0 });
+    // Tant que l'événement n'a pas eu lieu et que la période de remboursement est ouverte, l'invité ne compte pas (payer puis se faire rembourser)
     await pool.query(`update orders set created_at = now() - interval '4 days' where user_id in (select referred_id from referrals where referrer_id = $1)`, [godfather.id]);
+    const openWindow = await pool.query(`update events set data = jsonb_set(data, '{refundDays}', '7'::jsonb) where id = $1`, [paidEv.body.id]);
+    expect(openWindow.rowCount).toBe(1);
+    expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ paid: 0, credit: 0 });
+    // fenêtre de remboursement close (l'événement a eu lieu)
+    await pool.query(`update events set start_at = now() - interval '1 day' where id = $1`, [paidEv.body.id]);
     expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ paid: 3, credit: 1000 });
     // idempotent
     expect((await call('GET', '/me/referral', undefined, godfather.token)).body.credit).toBe(1000);
     // 7 invités de plus (dont un qui n'a rien payé) : 10 invités qui ont payé = 5 000 HTG au total
     await invite(3, false);
     for (let i = 4; i < 11; i++) await invite(i, true);
+    await pool.query(`update events set start_at = now() - interval '1 day' where id = $1`, [paidEv.body.id]); // chaque vente réécrit la date : on la remet dans le passé
     await pool.query(`update orders set created_at = now() - interval '4 days' where user_id in (select referred_id from referrals where referrer_id = $1)`, [godfather.id]);
     expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ invited: 11, paid: 10, credit: 5000 });
     // le crédit paie des billets (EVENT509 paie : le prix du billet reste crédité à l'organisateur)

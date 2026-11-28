@@ -1016,3 +1016,8 @@ create table if not exists credit_uses (
 );
 create index if not exists credit_uses_user on credit_uses(user_id);
 create index if not exists credit_uses_order on credit_uses(order_id);
+
+-- Index manquants relevés à l'audit : commandes d'un compte (billets, fidélité, parrainage, crédit) et billets d'une commande
+create index if not exists orders_user on orders(user_id, created_at desc);
+create index if not exists tickets_order on tickets(order_id);
+create index if not exists tickets_used on tickets(order_id) where status = 'used';
