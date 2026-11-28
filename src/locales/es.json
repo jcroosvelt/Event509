@@ -2547,5 +2547,12 @@
   "Choisissez « Sur l’écran d’accueil »": "Elige «Añadir a pantalla de inicio»",
   "puis « Ajouter ».": "y luego «Añadir».",
   "Ouvrez EVENT509 depuis l’icône : l’application s’affiche en plein écran. Pour les notifications, autorisez-les depuis l’application ouverte.": "Abre EVENT509 desde el icono: la aplicación se muestra a pantalla completa. Para las notificaciones, permítelas desde la aplicación abierta.",
-  "Ajouter EVENT509 à l’écran d’accueil": "Añadir EVENT509 a la pantalla de inicio"
+  "Ajouter EVENT509 à l’écran d’accueil": "Añadir EVENT509 a la pantalla de inicio",
+  "Un billet offert par EVENT509 pour l’événement de votre choix (une fois tous les 3 mois, jusqu’à {n} HTG)": "Un boleto regalado por EVENT509 para el evento que elijas (una vez cada 3 meses, hasta {n} HTG)",
+  "Publier des stories pour les événements où vous allez": "Publicar historias de los eventos a los que vas",
+  "Choisir mon billet offert": "Elegir mi boleto regalado",
+  "Votre prochain billet offert : {date}": "Tu próximo boleto regalado: {date}",
+  "Billets jusqu’à {n} HTG, sans place numérotée. EVENT509 paie la place à l’organisateur.": "Boletos de hasta {n} HTG, sin asientos numerados. EVENT509 paga el lugar al organizador.",
+  "Billet offert ajouté à vos billets": "Boleto regalado añadido a tus boletos",
+  "Événement de votre story": "Evento de tu historia"
 }

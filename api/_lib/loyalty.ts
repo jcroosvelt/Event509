@@ -25,7 +25,11 @@ const PER_USER = `select c.user_id, count(distinct c.event_id) as n, max(c.at) a
 /** Personnes ayant le badge en ce moment (sous-requête SQL : colonne user_id). */
 export const LOYAL_USERS_SQL = `select user_id from (${PER_USER}) l where l.n >= ${LOYAL_NEEDED} and l.last + interval '${LOYAL_VALID_MONTHS} months' > now()`;
 
-export interface Loyalty { needed: number; count: number; active: boolean; until: string | null; daysLeft: number | null; remaining: number; bonus: number }
+/** Billet offert : un par période de 3 mois de badge, jusqu'à ce prix (en gourdes). Le coût est payé par l'administration EVENT509. */
+export const LOYAL_GIFT_MAX_HTG = 2500;
+export const LOYAL_GIFT_MONTHS = 3;
+
+export interface Loyalty { gift: { available: boolean; maxHTG: number; nextAt: string | null }; needed: number; count: number; active: boolean; until: string | null; daysLeft: number | null; remaining: number; bonus: number }
 
 /** État du badge d'une personne : progression, validité, jours restants. */
 export async function loyaltyOf(userId: string): Promise<Loyalty> {
@@ -39,7 +43,15 @@ export async function loyaltyOf(userId: string): Promise<Loyalty> {
     until.setMonth(until.getMonth() + LOYAL_VALID_MONTHS);
   }
   const active = count >= LOYAL_NEEDED && !!until && until.getTime() > Date.now();
+  const last = await one<{ at: Date }>(`select created_at as at from loyalty_gifts where user_id = $1 order by created_at desc limit 1`, [userId]);
+  let nextAt: Date | null = null;
+  if (last) {
+    nextAt = new Date(last.at);
+    nextAt.setMonth(nextAt.getMonth() + LOYAL_GIFT_MONTHS);
+  }
+  const ready = !nextAt || nextAt.getTime() <= Date.now();
   return {
+    gift: { available: active && ready, maxHTG: LOYAL_GIFT_MAX_HTG, nextAt: nextAt && !ready ? nextAt.toISOString() : null },
     needed: LOYAL_NEEDED, count, active, bonus: Number(r?.bonus ?? 0),
     until: active && until ? until.toISOString() : null,
     daysLeft: active && until ? Math.max(0, Math.ceil((until.getTime() - Date.now()) / 86_400_000)) : null,

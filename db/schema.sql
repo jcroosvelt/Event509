@@ -986,3 +986,14 @@ create table if not exists order_signals (
 create index if not exists order_signals_user on order_signals(user_id, created_at desc);
 create index if not exists order_signals_ip on order_signals(ip_hash, created_at desc);
 create index if not exists order_signals_level on order_signals(level, created_at desc) where level <> 'low';
+
+-- Billet offert par le badge Fidèle : un par période de 3 mois, payé par l'administration EVENT509 (l'organisateur est crédité comme pour une vente)
+create table if not exists loyalty_gifts (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  order_id text not null,
+  event_id text not null,
+  amount_htg integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists loyalty_gifts_user on loyalty_gifts(user_id, created_at desc);

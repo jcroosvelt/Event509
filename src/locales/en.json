@@ -2547,5 +2547,12 @@
   "Choisissez « Sur l’écran d’accueil »": "Choose “Add to Home Screen”",
   "puis « Ajouter ».": "then “Add”.",
   "Ouvrez EVENT509 depuis l’icône : l’application s’affiche en plein écran. Pour les notifications, autorisez-les depuis l’application ouverte.": "Open EVENT509 from the icon: the app shows full screen. For notifications, allow them from the open app.",
-  "Ajouter EVENT509 à l’écran d’accueil": "Add EVENT509 to your home screen"
+  "Ajouter EVENT509 à l’écran d’accueil": "Add EVENT509 to your home screen",
+  "Un billet offert par EVENT509 pour l’événement de votre choix (une fois tous les 3 mois, jusqu’à {n} HTG)": "A ticket gifted by EVENT509 for the event of your choice (once every 3 months, up to {n} HTG)",
+  "Publier des stories pour les événements où vous allez": "Post stories for the events you attend",
+  "Choisir mon billet offert": "Choose my gifted ticket",
+  "Votre prochain billet offert : {date}": "Your next gifted ticket: {date}",
+  "Billets jusqu’à {n} HTG, sans place numérotée. EVENT509 paie la place à l’organisateur.": "Tickets up to {n} HTG, no assigned seats. EVENT509 pays the organizer for the seat.",
+  "Billet offert ajouté à vos billets": "Gifted ticket added to your tickets",
+  "Événement de votre story": "Your story’s event"
 }

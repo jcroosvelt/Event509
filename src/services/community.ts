@@ -53,8 +53,8 @@ export interface FeedPost {
   kind?: 'post' | 'story'; expiresAt?: string;
 }
 export interface PostComment { id: string; postId: string; parentId?: string | null; body: string; createdAt: string; media: PostMedia[]; likes: number; liked: boolean; author: { name: string; avatarUrl?: string; isOrganizer: boolean }; mine: boolean; canDelete: boolean; replies?: PostComment[] }
-export const createPost = (body: string, style: string, media: MediaIn[], story = false) =>
-  http<FeedPost>('/posts', { method: 'POST', body: JSON.stringify({ body, style, media: media.length ? media : undefined, story: story || undefined }) });
+export const createPost = (body: string, style: string, media: MediaIn[], story = false, eventId?: string) =>
+  http<FeedPost>('/posts', { method: 'POST', body: JSON.stringify({ body, style, media: media.length ? media : undefined, story: story || undefined, eventId }) });
 export const deletePost = (id: string) => http<null>(`/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const likePost = (id: string, on: boolean) => http<{ liked: boolean; likes: number }>(`/posts/${encodeURIComponent(id)}/like`, { method: on ? 'POST' : 'DELETE', ...(on ? { body: '{}' } : {}) });
 export const listPostComments = (id: string, before?: string) =>
@@ -76,7 +76,7 @@ export const getStories = () => http<{ groups: StoryGroup[] }>('/stories').then(
 export const getOrgStories = (orgId: string) => http<{ groups: StoryGroup[] }>(`/organizers/${encodeURIComponent(orgId)}/stories`).then((d) => d.groups);
 export const markStorySeen = (id: string) => http<null>(`/stories/${encodeURIComponent(id)}/view`, { method: 'POST', body: '{}' });
 /** Badge de fidélité « Fidèle » : 5 événements, 3 mois renouvelable. */
-export interface Loyalty { needed: number; count: number; active: boolean; until: string | null; daysLeft: number | null; remaining: number }
+export interface Loyalty { gift: { available: boolean; maxHTG: number; nextAt: string | null }; needed: number; count: number; active: boolean; until: string | null; daysLeft: number | null; remaining: number }
 export const getLoyalty = () => http<Loyalty>('/me/loyalty');
 
 /** Parrainage : code personnel ; à la première entrée réelle du filleul, 1 événement bonus (badge Fidèle) pour les deux. */
@@ -98,3 +98,6 @@ export const getEventReport = (id: string) => http<EventReport>(`/org/events/${e
 export interface FraudSignal { id: string; orderId: string | null; userId: string; name: string; email: string; amountHTG: number; score: number; level: 'medium' | 'high'; reasons: string[]; blocked: boolean; reviewed: boolean; createdAt: string }
 export const adminFraud = (all = false) => http<FraudSignal[]>(`/admin/fraud${all ? '?all=1' : ''}`);
 export const reviewFraud = (id: string) => http<null>(`/admin/fraud/${encodeURIComponent(id)}/review`, { method: 'POST', body: '{}' });
+export const getEventStories = (eventId: string) => http<{ groups: StoryGroup[] }>(`/events/${encodeURIComponent(eventId)}/stories`).then((d) => d.groups);
+/** Billet offert du badge Fidèle (payé par EVENT509) : un par période de 3 mois, jusqu'à 2 500 HTG. */
+export const claimLoyaltyGift = (eventId: string, ticketTypeId: string) => http<{ orderId: string; ticketId: string; link: string }>('/me/loyalty/gift', { method: 'POST', body: JSON.stringify({ eventId, ticketTypeId }) });

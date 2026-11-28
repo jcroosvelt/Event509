@@ -26,6 +26,7 @@ import { notifyFollowers, socialRoutes } from './social.js';
 import { ogImageResponse, robotsTxt, seoPageResponse, sitemapResponse } from './seo.js';
 import { mediaRoutes, sweepMedia } from './media.js';
 import { postRoutes, sweepStories } from './posts.js';
+import { LOYAL_GIFT_MAX_HTG } from './loyalty.js';
 import { assessOrder, ipHashOf, recordSignal } from './fraud.js';
 import { claimReferral, loyaltyEnding, loyaltyOf, referralOf, rewardReferralForOrder } from './loyalty.js';
 import { communityRoutes, notifyWaitlist, sweepWaitlists } from './community.js';
@@ -1074,6 +1075,55 @@ async function moveTicket(q: Q, t: IssuedTicket, to: string, userId: string | nu
   );
   return { ticketId: t.id, to, newCode: fresh.code, link: `/commande/${order.id}?k=${key}`, ev, fresh, order, key };
 }
+
+/**
+ * Billet offert du badge Fidèle : un par période de 3 mois, pour l'événement de son choix (billet jusqu'à 2 500 HTG, sans place numérotée).
+ * L'administration EVENT509 paie : la place compte comme vendue au prix normal, donc l'organisateur est crédité comme pour une vente.
+ */
+const claimLoyaltyGift: Handler = async (c) => {
+  const u = auth(c);
+  if (u.status !== 'active') fail(403, 'Compte inactif');
+  await rateLimit(`gift:${u.id}`, 10, 60);
+  const l = await loyaltyOf(u.id);
+  if (!l.active) fail(409, 'Le badge Fidèle n’est pas actif', 'loyalty_inactive');
+  if (!l.gift.available) fail(409, l.gift.nextAt ? `Votre billet offert est déjà utilisé : le prochain sera disponible le ${l.gift.nextAt.slice(0, 10)}` : 'Billet offert indisponible', 'gift_used');
+  const eventId = str(c.body.eventId, 80);
+  const ttId = str(c.body.ticketTypeId, 60);
+  const out = await tx(async (q) => {
+    const row = await one<{ data: EventItem }>(`select data from events where id = $1 for update`, [eventId], q);
+    const ev = row?.data;
+    if (!ev || ev.status !== 'published') fail(404, 'Cet événement n’est pas en vente');
+    const tt = ev!.tickets.find((t) => t.id === ttId);
+    if (!tt) fail(422, 'Billet invalide');
+    if (ev!.seated) fail(409, 'Ce billet demande de choisir une place : choisissez un événement sans place numérotée');
+    const now = new Date();
+    if (new Date(tt!.salesEnd) < now || new Date(tt!.salesStart) > now) fail(409, 'La vente de ce billet n’est pas ouverte');
+    if (tt!.sold + 1 > tt!.quota) fail(409, 'Plus de billet disponible');
+    const a = activeTier(tt!, now.getTime());
+    if (a.tier && a.left !== undefined && a.left < 1) fail(409, 'Plus de billet à ce prix');
+    const price = a.tier ? a.price : tt!.price;
+    const htg = Math.round(convert(price, ev!.currency, 'HTG'));
+    if (htg > LOYAL_GIFT_MAX_HTG) fail(409, `Le billet offert est limité à ${LOYAL_GIFT_MAX_HTG} HTG : choisissez un billet moins cher`, 'gift_cap');
+    if (await one(`select 1 from tickets t join orders o on o.id = t.order_id where o.user_id = $1 and t.event_id = $2 and t.status in ('valid','used','resale')`, [u.id, ev!.id], q)) fail(409, 'Vous avez déjà un billet pour cet événement');
+    const key = newAccessKey();
+    const order: Order = {
+      id: newId('o'), eventId: ev!.id, createdAt: now.toISOString(), items: [{ ticketTypeId: tt!.id, qty: 1, unitPrice: 0 }],
+      subtotal: 0, discount: 0, fees: 0, total: 0, currency: ev!.currency === 'USD' ? 'USD' : 'HTG', method: 'card', status: 'paid',
+      buyerName: (u.data.name as string) || u.email, buyerEmail: u.email,
+    };
+    await q.query(`insert into orders (id, event_id, user_id, buyer_email, status, created_at, data, access_key) values ($1,$2,$3,$4,'paid',$5,$6,$7)`,
+      [order.id, order.eventId, u.id, u.email, order.createdAt, JSON.stringify({ ...order, loyaltyGift: true, giftValueHTG: htg }), key]);
+    const t: IssuedTicket = { id: newId('it'), code: newTicketCode(), eventId: ev!.id, ticketTypeId: tt!.id, holderName: order.buyerName, holderEmail: u.email, status: 'valid', orderId: order.id };
+    await q.query(`insert into tickets (id, code, event_id, order_id, owner_email, seat, session_label, status, data) values ($1,$2,$3,$4,$5,null,null,'valid',$6)`, [t.id, t.code, t.eventId, t.orderId, u.email, JSON.stringify(t)]);
+    // La place compte comme vendue : l'organisateur est payé au prix normal (par l'administration), les quotas restent justes
+    tt!.sold += 1;
+    await saveEventRow(ev!, q);
+    await q.query(`insert into loyalty_gifts (id, user_id, order_id, event_id, amount_htg) values ($1,$2,$3,$4,$5)`, [newId('lg'), u.id, order.id, ev!.id, htg]);
+    return { ev: ev!, order, ticket: t, key };
+  });
+  await safely(() => notifyUsers([u.id], { title: 'Votre billet offert est prêt', body: out.ev.title, url: '/billets', channel: 'tickets' }));
+  return { orderId: out.order.id, ticketId: out.ticket.id, link: `/commande/${out.order.id}?k=${out.key}` };
+};
 
 const transferTicket: Handler = async (c) => {
   const to = str(c.body.to, 160).toLowerCase();
@@ -2895,6 +2945,7 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ['GET', '/me/inbox', myInbox],
   ['GET', '/me/loyalty', async (c) => loyaltyOf(auth(c).id)],
   ['GET', '/me/referral', async (c) => referralOf(auth(c).id)],
+  ['POST', '/me/loyalty/gift', claimLoyaltyGift],
   ['POST', '/me/referral/claim', async (c) => {
     const u = auth(c);
     await rateLimit(`refclaim:${u.id}`, 10, 60);

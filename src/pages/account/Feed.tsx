@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Camera, Newspaper } from 'lucide-react';
 import { useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
-import { communityAvailable, getFeed, type FeedItem } from '@/services/community';
+import { communityAvailable, getFeed, getLoyalty, type FeedItem } from '@/services/community';
+import { events } from '@/data/mock';
 import { relative } from '@/lib/format';
 import { Button, Card, EmptyState, Loading } from '@/components/ui';
 import { EventCard } from '@/components/events';
@@ -12,7 +13,11 @@ import { StoriesBar } from '@/components/Stories';
 
 /** Fil d'actualité : les nouveaux événements et les photos des organisateurs que l'on suit. */
 export default function Feed() {
-  const { t, lang, user } = useApp();
+  const { t, lang, user, tickets } = useApp();
+  // Un membre Fidèle (badge actif) peut publier une story pour un événement où il a un billet
+  const [loyal, setLoyal] = useState(false);
+  useEffect(() => { if (communityAvailable && user && !user.organizerId) getLoyalty().then((l) => setLoyal(l.active)).catch(() => {}); }, [user]);
+  const myEvents = [...new Map(tickets.filter((x) => x.status === 'valid' || x.status === 'used').map((x) => [x.eventId, events.find((e) => e.id === x.eventId)] as const).filter(([, e]) => !!e).map(([id, e]) => [id, { id, title: e!.title }] as const)).values()];
   useTitle(t('Fil d’actualité'));
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [more, setMore] = useState(false);
@@ -35,6 +40,7 @@ export default function Feed() {
       <h1 className="mb-4 flex items-center gap-2 text-2xl font-extrabold tracking-tight"><Newspaper className="h-6 w-6" aria-hidden /> {t('Fil d’actualité')}</h1>
       {communityAvailable && <StoriesBar />}
       {user?.organizerId && <PostComposer onDone={load} />}
+      {loyal && myEvents.length > 0 && <PostComposer onDone={load} memberEvents={myEvents} />}
       {!items.length ? (
         <EmptyState icon={<Newspaper className="h-5 w-5" />} title={t('Rien à voir pour le moment')} body={t('Suivez des organisateurs : leurs nouveaux événements et leurs photos apparaîtront ici.')} action={<Link to="/explorer"><Button>{t('Découvrir des événements')}</Button></Link>} />
       ) : (

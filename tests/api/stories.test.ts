@@ -32,6 +32,10 @@ describe.skipIf(!DB)('stories et badge de fidélité', () => {
     await pool?.query(`delete from users where email like '%@st.test'`);
     await pool?.end();
   });
+  const body = (title: string, price = 0) => ({
+    ...eventBody(title),
+    tickets: [{ id: 't1', name: 'Entrée', kind: price ? 'paid' : 'free', price, quota: 50, sold: 0, salesStart: '2026-01-01T00:00:00', salesEnd: '2030-06-01T20:00:00', maxPerOrder: 6 }],
+  });
   const eventBody = (title: string) => ({
     title, description: 'Description assez longue', start: '2030-06-01T20:00:00', end: '2030-06-01T23:00:00', currency: 'HTG', status: 'published', seated: false, maxPerPerson: 8,
     venue: { name: 'Salle', address: 'Rue 1', city: 'Port-au-Prince', country: 'HT' }, categories: ['music'], images: [], tags: [],
@@ -103,5 +107,28 @@ describe.skipIf(!DB)('stories et badge de fidélité', () => {
     await pool.query(`update tickets set status = 'valid', checked_in_at = null where code = $1`, [again.code]);
     expect((await call('POST', '/org/checkin', { code: again.code, eventId: again.eventId }, org.token)).body.ok).toBe(true);
     expect((await call('GET', '/me/loyalty', undefined, buyer.token)).body).toMatchObject({ count: 5, active: true });
+
+    // Avantage : le Fidèle peut publier une story pour un événement où il a un billet ; un membre sans badge non
+    const stranger = await mk('z');
+    expect((await call('POST', '/posts', { body: 'Hello', story: true, eventId: again.eventId }, stranger.token)).status).toBe(403);
+    expect((await call('POST', '/posts', { body: 'Sans événement', story: true }, buyer.token)).status).toBe(422);
+    const ms = await call('POST', '/posts', { body: 'Quelle ambiance !', story: true, eventId: again.eventId }, buyer.token);
+    expect(ms.status, JSON.stringify(ms.body)).toBe(200);
+    const evStories = await call('GET', `/events/${again.eventId}/stories`);
+    expect(evStories.body.groups.some((g: { items: { body: string }[] }) => g.items.some((i) => i.body === 'Quelle ambiance !'))).toBe(true);
+
+    // Avantage : un billet offert (payé par l'administration), un par période, jusqu'à 2 500 HTG, sans place numérotée
+    const costly = await call('PUT', '/org/events', body(`Cher ${tag}`, 5000), org.token);
+    const cheap = await call('PUT', '/org/events', body(`Doux ${tag}`, 1000), org.token);
+    expect((await call('POST', '/me/loyalty/gift', { eventId: costly.body.id, ticketTypeId: 't1' }, stranger.token)).status).toBe(409);
+    expect((await call('POST', '/me/loyalty/gift', { eventId: costly.body.id, ticketTypeId: 't1' }, buyer.token)).body.code).toBe('gift_cap');
+    expect((await call('GET', '/me/loyalty', undefined, buyer.token)).body.gift).toMatchObject({ available: true, maxHTG: 2500 });
+    const g = await call('POST', '/me/loyalty/gift', { eventId: cheap.body.id, ticketTypeId: 't1' }, buyer.token);
+    expect(g.status, JSON.stringify(g.body)).toBe(200);
+    expect(((await call('GET', '/me/tickets', undefined, buyer.token)).body as { eventId: string }[]).some((t) => t.eventId === cheap.body.id)).toBe(true);
+    // la place compte comme vendue (l'organisateur est crédité) ; un seul billet offert par période
+    expect((await pool.query(`select data->'tickets'->0->>'sold' as sold from events where id = $1`, [cheap.body.id])).rows[0].sold).toBe('1');
+    expect((await call('POST', '/me/loyalty/gift', { eventId: cheap.body.id, ticketTypeId: 't1' }, buyer.token)).status).toBe(409);
+    expect((await call('GET', '/me/loyalty', undefined, buyer.token)).body.gift).toMatchObject({ available: false });
   });
 });

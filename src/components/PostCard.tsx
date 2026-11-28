@@ -180,7 +180,7 @@ export function PostCard({ post: initial, onRemoved }: { post: FeedPost; onRemov
 }
 
 /** Nouvelle publication d'une organisation : texte avec effet, photos, GIF, vidéo, stickers. */
-export function PostComposer({ onDone }: { onDone: () => void }) {
+export function PostComposer({ onDone, memberEvents }: { onDone: () => void; memberEvents?: { id: string; title: string }[] }) {
   const { t, toast } = useApp();
   const [text, setText] = useState('');
   const [style, setStyle] = useState('plain');
@@ -188,7 +188,8 @@ export function PostComposer({ onDone }: { onDone: () => void }) {
   const [stickers, setStickers] = useState<string[]>([]);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [story, setStory] = useState(false);
+  const [story, setStory] = useState(!!memberEvents);
+  const [eventId, setEventId] = useState(memberEvents?.[0]?.id ?? '');
   const ready = text.trim() || files.length || stickers.length;
   const send = async () => {
     setBusy(true);
@@ -196,7 +197,7 @@ export function PostComposer({ onDone }: { onDone: () => void }) {
       const media: MediaIn[] = [];
       for (const f of files) media.push({ fileId: (await uploadMedia(f)).fileId });
       for (const s of stickers) media.push({ kind: 'sticker', sticker: s });
-      await createPost(text, style, media, story);
+      await createPost(text, style, media, story, memberEvents ? eventId : undefined);
       setText(''); setFiles([]); setStickers([]); setStyle('plain'); setStory(false);
       onDone();
     } catch (e) {
@@ -237,7 +238,12 @@ export function PostComposer({ onDone }: { onDone: () => void }) {
         </div>
         <Button loading={busy} disabled={!ready} onClick={() => void send()}>{t('Publier')}</Button>
       </div>
-      <label className="mt-2 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={story} onChange={(e) => setStory(e.target.checked)} className="h-4 w-4" /> {t('Publier en story (visible 24 h)')}</label>
+      {memberEvents && (
+        <label className="mt-2 block text-sm font-semibold">{t('Événement de votre story')}
+          <select value={eventId} onChange={(e) => setEventId(e.target.value)} className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm">{memberEvents.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}</select>
+        </label>
+      )}
+      {!memberEvents && <label className="mt-2 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={story} onChange={(e) => setStory(e.target.checked)} className="h-4 w-4" /> {t('Publier en story (visible 24 h)')}</label>}
       <p className="mt-1 text-xs text-ink-muted">{story ? t('Une story disparaît après 24 h. Vos abonnés sont prévenus.') : t('Vos abonnés sont prévenus.')}</p>
     </Card>
   );

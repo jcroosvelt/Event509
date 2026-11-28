@@ -27,7 +27,7 @@ import { intlLocale } from '@/lib/i18n';
 import { withTierPrices } from '@/lib/pricing';
 import { InviteBanner } from '@/components/InviteFriend';
 import { StoriesBar } from '@/components/Stories';
-import { getOrgStories, type StoryGroup } from '@/services/community';
+import { getEventStories, type StoryGroup } from '@/services/community';
 
 export function ticketAvailability(tt: TicketType) {
   const now = new Date();
@@ -242,7 +242,7 @@ export default function EventDetail() {
 
           <InviteBanner />
 
-          {org && !DEMO && <OrgStories orgId={org.id} />}
+          {!DEMO && <OrgStories eventId={ev.id} />}
 
           <section aria-labelledby="h-about">
             <SectionHeader id="h-about" title={t('À propos')} />
@@ -459,10 +459,10 @@ export default function EventDetail() {
 
 /** Note moyenne et avis des participants (visible dès qu'il y en a). */
 /** Stories de l'organisateur (publiées à tout moment, visibles 24 h). */
-function OrgStories({ orgId }: { orgId: string }) {
+function OrgStories({ eventId }: { eventId: string }) {
   const [groups, setGroups] = useState<StoryGroup[]>([]);
-  const load = () => { getOrgStories(orgId).then(setGroups).catch(() => setGroups([])); };
-  useEffect(load, [orgId]);
+  const load = () => { getEventStories(eventId).then(setGroups).catch(() => setGroups([])); };
+  useEffect(load, [eventId]);
   return groups.length ? <StoriesBar groups={groups} reload={load} /> : null;
 }
 

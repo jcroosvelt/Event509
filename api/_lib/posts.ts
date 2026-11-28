@@ -5,6 +5,7 @@ import { notifyUsers } from './push.js';
 import { cleanText, likesFor, type SocialDeps } from './social.js';
 import { attachMedia, dropMedia, mediaFor, TEXT_STYLES, type MediaOut } from './media.js';
 import type { Ctx, UserRow } from './routes.js';
+import { loyaltyOf } from './loyalty.js';
 
 /**
  * Publications du fil d'actualité : texte avec effet, photos, GIF, vidéos, autocollants.
@@ -78,7 +79,13 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
   const createPost: Handler = async (c) => {
     const u = auth(c);
     if (u.status !== 'active') fail(403, 'Compte inactif');
-    const orgId = org(c, 'events');
+    const wantsStory = c.body.story === true;
+    // Une story peut aussi être publiée par un membre « Fidèle » (badge actif), pour un événement où il a un billet
+    let orgId: string | null = null;
+    if (wantsStory && !(u.organizer_id && ['organizer', 'admin'].includes(u.role))) {
+      if (!(await loyaltyOf(u.id)).active) fail(403, 'Les stories sont réservées aux organisations et aux membres Fidèles');
+      orgId = null;
+    } else orgId = org(c, 'events');
     const body = cleanText(c.body.body, MAX_POST);
     const rawMedia = c.body.media;
     const hasMedia = Array.isArray(rawMedia) && rawMedia.length > 0;
@@ -94,7 +101,13 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     const eventRef = str(c.body.eventId, 80);
     if (eventRef) {
       ev = await visibleEvent(c, eventRef);
-      if (ev.organizerId !== orgId) fail(403, 'Cet événement n’appartient pas à votre organisation');
+      if (orgId && ev.organizerId !== orgId) fail(403, 'Cet événement n’appartient pas à votre organisation');
+    }
+    if (!orgId) {
+      // Membre Fidèle : la story doit parler d'un événement où il a un billet (elle est vue par ceux qui y vont aussi)
+      if (!ev) fail(422, 'Choisissez l’événement de votre story');
+      const has = await one(`select 1 from tickets t join orders o on o.id = t.order_id where o.user_id = $1 and t.event_id = $2 and t.status in ('valid','used')`, [u.id, ev!.id]);
+      if (!has) fail(403, 'Vous devez avoir un billet pour cet événement');
     }
     if (!story && body && (await one(`select 1 from posts where user_id = $1 and body = $2 and kind = 'post' and created_at > now() - interval '1 hour'`, [u.id, body]))) fail(409, 'Vous avez déjà publié ce texte');
     const id = newId('po');
@@ -103,8 +116,8 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
         [id, u.id, orgId, ev?.id ?? null, body, finalStyle, story ? 'story' : 'post', story ? new Date(Date.now() + STORY_HOURS * 3600_000) : null]);
       await attachMedia(q, fail, 'post', id, u.id, rawMedia);
     });
-    // Les abonnés de l'organisation sont prévenus
-    try {
+    // Les abonnés de l'organisation sont prévenus (pas pour la story d'un membre)
+    if (orgId) try {
       const orgRow = await one<{ name: string }>(`select data->>'name' as name from organizers where id = $1`, [orgId]);
       const ids = (await all<{ user_id: string }>(`select user_id from follows where organizer_id = $1 and user_id <> $2 limit 5000`, [orgId, u.id])).map((r) => r.user_id);
       for (let i = 0; i < ids.length; i += 100)
@@ -143,8 +156,9 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     const seenIds = viewer && rows.length ? new Set((await all<{ story_id: string }>(`select story_id from story_views where user_id = $1 and story_id = any($2)`, [viewer.id, rows.map((r) => r.id)])).map((x) => x.story_id)) : new Set<string>();
     const by = new Map<string, StoryGroup>();
     rows.forEach((r, i) => {
-      const k = r.organizer_id!;
-      const g = by.get(k) ?? { org: { id: k, name: r.org_name ?? 'Organisateur', logo: r.org_logo || undefined, slug: r.org_slug ?? undefined, verified: r.org_verified === true }, items: [], seen: true, latest: '' };
+      // Story d'un membre Fidèle : groupée par membre (nom court et photo seulement)
+      const k = r.organizer_id ?? `u:${r.user_id}`;
+      const g = by.get(k) ?? { org: r.organizer_id ? { id: k, name: r.org_name ?? 'Organisateur', logo: r.org_logo || undefined, slug: r.org_slug ?? undefined, verified: r.org_verified === true } : { id: k, name: shortName(r.name ?? ''), logo: r.avatar || undefined, verified: false }, items: [], seen: true, latest: '' };
       g.items.push(items[i]!);
       if (!seenIds.has(r.id)) g.seen = false;
       g.latest = r.created_at.toISOString();
@@ -153,12 +167,15 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     // Les stories pas encore vues d'abord, puis les plus récentes
     return [...by.values()].sort((a, b) => (a.seen === b.seen ? (a.latest < b.latest ? 1 : -1) : a.seen ? 1 : -1));
   }
-  const STORY_WHERE = `p.kind = 'story' and not p.hidden and p.expires_at > now() and p.organizer_id is not null`;
+  const STORY_WHERE = `p.kind = 'story' and not p.hidden and p.expires_at > now()`;
   const myStories: Handler = async (c) => {
     const u = auth(c);
     const rows = await all<PostRow>(
       `${postSelect(1)} where ${STORY_WHERE}
-         and (p.organizer_id in (select organizer_id from follows where user_id = $1) or p.organizer_id = (select organizer_id from users where id = $1))
+         and (p.organizer_id in (select organizer_id from follows where user_id = $1) or p.organizer_id = (select organizer_id from users where id = $1)
+              or p.user_id = $1
+              or (p.organizer_id is null and p.event_id in (select t.event_id from tickets t join orders o on o.id = t.order_id where o.user_id = $1 and t.status in ('valid', 'used'))))
+         and p.user_id not in (select blocked_id from user_blocks where blocker_id = $1)
        order by p.created_at asc limit 300`, [u.id]);
     return { groups: await groupStories(rows, u) };
   };
@@ -166,6 +183,14 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     const o = await one<{ id: string }>(`select id from organizers where id = $1 or data->>'slug' = $1`, [c.params.id]);
     if (!o) fail(404, 'Organisateur introuvable');
     const rows = await all<PostRow>(`${postSelect(2)} where ${STORY_WHERE} and p.organizer_id = $1 order by p.created_at asc limit 60`, [o!.id, c.user?.id ?? '']);
+    return { groups: await groupStories(rows, c.user) };
+  };
+  /** Stories d'un événement : celles de l'organisation et celles des membres Fidèles qui y vont. */
+  const eventStories: Handler = async (c) => {
+    const ev = await visibleEvent(c, c.params.id!);
+    const viewer = c.user?.id ?? '';
+    const rows = await all<PostRow>(
+      `${postSelect(2)} where ${STORY_WHERE} and p.event_id = $1 and p.user_id not in (select blocked_id from user_blocks where blocker_id = $2) order by p.created_at asc limit 100`, [ev.id, viewer]);
     return { groups: await groupStories(rows, c.user) };
   };
   const viewStory: Handler = async (c) => {
@@ -300,6 +325,7 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     ['DELETE', '/posts/:id', deletePost],
     ['GET', '/organizers/:id/posts', orgPosts],
     ['GET', '/stories', myStories],
+    ['GET', '/events/:id/stories', eventStories],
     ['GET', '/organizers/:id/stories', orgStories],
     ['POST', '/stories/:id/view', viewStory],
     ['POST', '/posts/:id/like', like(true)],
