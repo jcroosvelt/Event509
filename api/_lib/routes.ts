@@ -37,6 +37,7 @@ import { claimOnce, holderEmails, holderUserIds, notifyAllDevices, notifyAudienc
 import { readableBrand } from './color.js';
 import { checkFile, DOC_TYPES, safeName, validCover, type FileKind } from './files.js';
 import { computeFees, convert, DEFAULT_FEES, DEFAULT_RATES, isDisplayCurrency, RATES, round as roundCur, setRates, USD_TO_HTG, type Currency, type FeeSettings } from './fees.js';
+import { activeTier, cleanTiers } from '../../src/lib/pricing.js';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -674,8 +675,12 @@ const createOrder: Handler = async (c) => {
         if (new Date(tt!.salesEnd) < now) fail(409, `La vente des billets « ${tt!.name} » est terminée`);
         const seats = ev!.seated ? (it.seats ?? []).map((s) => str(s, 10)) : undefined;
         if (ev!.seated && seats!.length !== qty * (tt!.groupSize ?? 1)) fail(422, 'Choisissez toutes vos places');
+        // Tarif dégressif : le prix est celui du palier en vigueur à cet instant (calculé ici, jamais envoyé par l'écran)
+        const a = activeTier(tt!, now.getTime());
+        if (a.tier && a.left !== undefined && qty > a.left) fail(409, `Il ne reste que ${a.left} billet(s) « ${tt!.name} » à ce prix : réduisez la quantité`);
         count += qty;
-        return { tt: tt!, qty, seats };
+        // `tt` porte le prix en vigueur (calculs de la commande) ; `orig` est le billet de l'événement, dont on augmente le compteur de ventes
+        return { tt: a.tier ? { ...tt!, price: a.price } : tt!, orig: tt!, qty, seats };
       });
       if (count > ev!.maxPerPerson) fail(422, `Maximum ${ev!.maxPerPerson} billets par personne`);
 
@@ -732,7 +737,7 @@ const createOrder: Handler = async (c) => {
       const rows: unknown[][] = [];
       for (const l of lines) {
         // Pas de réservation : un billet ne compte comme vendu qu'une fois payé
-        if (order.status !== 'pending') l.tt.sold += l.qty;
+        if (order.status !== 'pending') l.orig.sold += l.qty;
         const unit = l.tt.price ? c2(l.tt.price) : 0;
         for (let i = 0; i < l.qty; i++) {
           const t: IssuedTicket & { phone?: string; purchasedAt: string; amount: number } = {
@@ -1033,36 +1038,93 @@ const requestRefund: Handler = async (c) => {
   return refundRequest;
 };
 
+/**
+ * Transfert d'un billet valable vers une adresse email : l'ancien billet est désactivé (sa place libérée) et le destinataire reçoit
+ * une commande gratuite à lui, avec sa propre clé d'accès et un NOUVEAU code QR. `userId` rattache la commande à un compte (invitation acceptée).
+ */
+async function moveTicket(q: Q, t: IssuedTicket, to: string, userId: string | null) {
+  if (t.status !== 'valid') fail(409, 'Ce billet ne peut plus être transféré');
+  const ev = (await eventById(t.eventId, q))!;
+  const key = newAccessKey();
+  const order: Order = {
+    id: newId('o'), eventId: t.eventId, createdAt: new Date().toISOString(),
+    items: [{ ticketTypeId: t.ticketTypeId, qty: 1, unitPrice: 0, seats: t.seat ? [t.seat] : undefined }],
+    subtotal: 0, discount: 0, fees: 0, total: 0, currency: ev.currency, method: 'card', status: 'paid',
+    buyerName: to, buyerEmail: to, sessionLabel: t.sessionLabel,
+  };
+  await q.query(`insert into orders (id, event_id, user_id, buyer_email, status, created_at, data, access_key) values ($1,$2,$3,$4,'paid',$5,$6,$7)`,
+    [order.id, order.eventId, userId, to, order.createdAt, JSON.stringify(order), key]);
+  // L'ancien billet est désactivé et sa place libérée avant d'émettre le nouveau
+  await q.query(`update tickets set status = 'transferred', seat = null, data = data || $2::jsonb where id = $1`, [t.id, JSON.stringify({ status: 'transferred', transferredTo: to })]);
+  const fresh: IssuedTicket = { ...t, id: newId('it'), code: newTicketCode(), holderName: to, holderEmail: to, status: 'valid', orderId: order.id, transferredTo: undefined };
+  await q.query(
+    `insert into tickets (id, code, event_id, order_id, owner_email, seat, session_label, status, data) values ($1,$2,$3,$4,$5,$6,$7,'valid',$8)`,
+    [fresh.id, fresh.code, fresh.eventId, fresh.orderId, to, fresh.seat ?? null, fresh.sessionLabel ?? null, JSON.stringify(fresh)],
+  );
+  return { ticketId: t.id, to, newCode: fresh.code, link: `/commande/${order.id}?k=${key}`, ev, fresh, order, key };
+}
+
 const transferTicket: Handler = async (c) => {
   const to = str(c.body.to, 160).toLowerCase();
   if (!isEmail(to)) fail(422, 'Indiquez l’adresse email du destinataire');
   const lang = c.body.lang === 'en' || c.body.lang === 'es' ? c.body.lang : 'fr';
-  const out = await tx(async (q) => {
-    const t = await ownTicket(c, c.params.id, q);
-    if (t.status !== 'valid') fail(409, 'Ce billet ne peut plus être transféré');
-    const ev = (await eventById(t.eventId, q))!;
-    // Le destinataire reçoit une commande à lui (gratuite) avec sa propre clé d'accès et un nouveau QR code
-    const key = newAccessKey();
-    const order: Order = {
-      id: newId('o'), eventId: t.eventId, createdAt: new Date().toISOString(),
-      items: [{ ticketTypeId: t.ticketTypeId, qty: 1, unitPrice: 0, seats: t.seat ? [t.seat] : undefined }],
-      subtotal: 0, discount: 0, fees: 0, total: 0, currency: ev.currency, method: 'card', status: 'paid',
-      buyerName: to, buyerEmail: to, sessionLabel: t.sessionLabel,
-    };
-    await q.query(`insert into orders (id, event_id, user_id, buyer_email, status, created_at, data, access_key) values ($1,$2,null,$3,'paid',$4,$5,$6)`,
-      [order.id, order.eventId, to, order.createdAt, JSON.stringify(order), key]);
-    // L'ancien billet est désactivé et sa place libérée avant d'émettre le nouveau
-    await q.query(`update tickets set status = 'transferred', seat = null, data = data || $2::jsonb where id = $1`, [t.id, JSON.stringify({ status: 'transferred', transferredTo: to })]);
-    const fresh: IssuedTicket = { ...t, id: newId('it'), code: newTicketCode(), holderName: to, holderEmail: to, status: 'valid', orderId: order.id, transferredTo: undefined };
-    await q.query(
-      `insert into tickets (id, code, event_id, order_id, owner_email, seat, session_label, status, data) values ($1,$2,$3,$4,$5,$6,$7,'valid',$8)`,
-      [fresh.id, fresh.code, fresh.eventId, fresh.orderId, to, fresh.seat ?? null, fresh.sessionLabel ?? null, JSON.stringify(fresh)],
-    );
-    return { ticketId: t.id, to, newCode: fresh.code, link: `/commande/${order.id}?k=${key}`, ev, fresh, order, key };
-  });
+  const out = await tx(async (q) => moveTicket(q, await ownTicket(c, c.params.id, q), to, null));
   const emailSent = await sendTicketsEmail({ to, name: to, lang, event: out.ev, tickets: [out.fresh], orderId: out.order.id, accessKey: out.key });
   await safely(() => notifyEmails([to], { title: 'Billet reçu', body: `On vous a transféré un billet pour ${out.ev.title}`, url: orderPath(out.order.id, out.key), channel: 'tickets' }));
   return { ticketId: out.ticketId, to, newCode: out.newCode, link: out.link, emailSent };
+};
+
+// ---------- Invitations par billets groupés : un lien par billet, offert à un ami ----------
+const INVITE_DAYS = 7;
+/** Crée (ou renouvelle) le lien d'invitation d'un billet ; l'ami le reçoit, se connecte et récupère son propre billet (nouveau QR). */
+const inviteTicket: Handler = async (c) => {
+  const u = auth(c);
+  await rateLimit(`invite:${u.id}`, 60, 60);
+  const t = await ownTicket(c, c.params.id);
+  if (t.status !== 'valid') fail(409, 'Ce billet ne peut plus être offert');
+  const ev = await eventById(t.eventId);
+  if (!ev) fail(404, 'Événement introuvable');
+  const token = randomBytes(18).toString('hex');
+  await tx(async (q) => {
+    // Un seul lien actif par billet : l'ancien cesse de fonctionner
+    await q.query(`delete from ticket_invites where ticket_id = $1 and used_at is null`, [t.id]);
+    await q.query(`insert into ticket_invites (token, ticket_id, inviter_id, expires_at) values ($1,$2,$3, now() + make_interval(days => $4))`, [token, t.id, u.id, INVITE_DAYS]);
+  });
+  return { token, url: `/e/${ev!.slug}?invite=${token}`, expiresInDays: INVITE_DAYS };
+};
+/** Aperçu public d'une invitation : qui invite, à quel événement ; rien d'autre. */
+const peekInvite: Handler = async (c) => {
+  const token = str(c.params.token, 80);
+  const r = await one<{ ticket_id: string; inviter_id: string; expired: boolean; used: boolean }>(
+    `select ticket_id, inviter_id, expires_at < now() as expired, used_at is not null as used from ticket_invites where token = $1`, [token]);
+  if (!r) return { valid: false };
+  const t = (await docs<IssuedTicket>(`select data from tickets where id = $1`, [r.ticket_id]))[0];
+  if (!t || t.status !== 'valid' || r.expired || r.used) return { valid: false, reason: r.used ? 'used' : r.expired ? 'expired' : 'gone' };
+  const ev = await eventById(t.eventId);
+  if (!ev) return { valid: false };
+  const inviter = await one<{ name: string | null }>(`select data->>'name' as name from users where id = $1`, [r.inviter_id]);
+  const tt = ev.tickets.find((x) => x.id === t.ticketTypeId);
+  return { valid: true, inviter: shortName(inviter?.name ?? ''), ticketName: tt?.name ?? 'Billet', event: { id: ev.id, slug: ev.slug, title: ev.title, start: ev.start } };
+};
+/** Accepter une invitation (compte requis) : le billet passe à la personne, avec un nouveau code QR ; l'ancien ne fonctionne plus. */
+const acceptInvite: Handler = async (c) => {
+  const u = auth(c);
+  if (u.status !== 'active') fail(403, 'Compte inactif');
+  await rateLimit(`invite-accept:${u.id}`, 30, 60);
+  const token = str(c.params.token, 80);
+  const out = await tx(async (q) => {
+    const r = await one<{ ticket_id: string; inviter_id: string }>(
+      `select ticket_id, inviter_id from ticket_invites where token = $1 and used_at is null and expires_at > now() for update`, [token], q);
+    if (!r) fail(404, 'Cette invitation n’est plus valable');
+    if (r!.inviter_id === u.id) fail(409, 'C’est votre propre invitation : envoyez le lien à un ami');
+    const t = (await docs<IssuedTicket>(`select data from tickets where id = $1 for update`, [r!.ticket_id], q))[0];
+    if (!t || t.status !== 'valid') fail(409, 'Ce billet n’est plus disponible');
+    const moved = await moveTicket(q, t!, (u.email ?? '').toLowerCase(), u.id);
+    await q.query(`update ticket_invites set used_at = now(), used_by = $2 where token = $1`, [token, u.id]);
+    return { ...moved, inviterId: r!.inviter_id };
+  });
+  await safely(() => notifyUsers([out.inviterId], { title: 'Invitation acceptée', body: `${shortName((u.data.name as string) ?? '')} a récupéré son billet pour ${out.ev.title}`, url: '/billets', channel: 'tickets' }));
+  return { ticketId: out.fresh.id, code: out.newCode, eventSlug: out.ev.slug, orderLink: out.link };
 };
 
 const listResale: Handler = async (c) =>
@@ -1152,6 +1214,8 @@ const saveEvent: Handler = async (c) => {
     if (typeof t.name !== 'string' || !t.name.trim() || t.name.length > 100) fail(422, 'Nom de billet invalide');
     if (typeof t.id !== 'string' || !/^[\w-]{1,60}$/.test(t.id)) fail(422, 'Identifiant de billet invalide');
     for (const k of ['salesStart', 'salesEnd'] as const) if (t[k] !== undefined && Number.isNaN(Date.parse(String(t[k])))) fail(422, 'Date de vente invalide');
+    const tiers = cleanTiers(t.tiers, Number(t.quota));
+    if (tiers.error) fail(422, tiers.error);
   }
   if (new Set(e.tickets.map((t) => t.id)).size !== e.tickets.length) fail(422, 'Identifiants de billets en double');
   if (Number.isNaN(Date.parse(String(e.start))) || Number.isNaN(Date.parse(String(e.end)))) fail(422, 'Dates de l’événement invalides');
@@ -1184,7 +1248,7 @@ const saveEvent: Handler = async (c) => {
     venue: e.venue ? { ...e.venue, country: /^[A-Z]{2}$/.test(String(e.venue.country ?? '')) ? e.venue.country : undefined } : null,
     // Les ventes et les vues sont tenues par le serveur, pas par le formulaire
     views: existing?.data.views ?? 0,
-    tickets: e.tickets.map((t) => ({ ...t, sold: existing?.data.tickets.find((x) => x.id === t.id)?.sold ?? 0 })),
+    tickets: e.tickets.map((t) => ({ ...t, sold: existing?.data.tickets.find((x) => x.id === t.id)?.sold ?? 0, regularPrice: undefined, tierLeft: undefined, tierUntil: undefined, tiers: t.kind === 'free' ? undefined : cleanTiers(t.tiers, Number(t.quota)).tiers })),
     // Délai de remboursement (jours avant l'événement, 0 = aucun remboursement) : entier de 0 à 30, sinon le délai par défaut
     refundDays: typeof e.refundDays === 'number' && Number.isInteger(e.refundDays) && e.refundDays >= 0 && e.refundDays <= MAX_REFUND_DAYS ? e.refundDays : undefined,
     commentsEnabled: e.commentsEnabled === false ? false : undefined,
@@ -2590,6 +2654,23 @@ const localMs = (iso: string) => Date.parse(iso.length === 16 ? `${iso}:00Z` : `
  * à partir de 8 h, et dans les 4 heures qui précèdent, pour les détenteurs de billets valables.
  * Chaque rappel n'est envoyé qu'une fois par événement (table notification_log).
  */
+/** Boîte de notifications du compte : les 50 dernières, avec le nombre de non lues. */
+const myInbox: Handler = async (c) => {
+  const u = auth(c);
+  const rows = await all<{ id: string; title: string; body: string; url: string | null; channel: string; created_at: Date; read_at: Date | null }>(
+    `select id, title, body, url, channel, created_at, read_at from inbox where user_id = $1 order by created_at desc limit 50`, [u.id]);
+  const unread = Number((await one<{ n: string }>(`select count(*) as n from inbox where user_id = $1 and read_at is null`, [u.id]))?.n ?? 0);
+  const kind = (ch: string) => (ch === 'reminders' ? 'reminder' : ch === 'sales' ? 'sale' : ch === 'updates' ? 'update' : 'system');
+  return { unread, items: rows.map((r) => ({ id: r.id, title: r.title, body: r.body, url: r.url ?? undefined, kind: kind(r.channel), date: r.created_at.toISOString(), read: !!r.read_at })) };
+};
+/** Marque une notification (ou toutes) comme lue. */
+const readInbox: Handler = async (c) => {
+  const u = auth(c);
+  const id = typeof c.body.id === 'string' ? c.body.id : '';
+  await db().query(`update inbox set read_at = now() where user_id = $1 and read_at is null and ($2 = '' or id = $2)`, [u.id, id]);
+  return { ok: true };
+};
+
 const runReminders: Handler = async (c) => {
   const secret = process.env.CRON_SECRET;
   if (!secret || !sameKey(c.authorization?.replace(/^Bearer\s+/i, ''), secret)) fail(401, 'Non autorisé');
@@ -2601,7 +2682,8 @@ const runReminders: Handler = async (c) => {
   const premium = await premiumMaintenance().catch((e) => (console.error('[premium] maintenance', e), null));
   await sweepWaitlists().catch(() => 0);
   await sweepMedia().catch(() => 0);
-  if (!pushConfigured()) return { sent: 0, premium, rate, note: 'FIREBASE_SERVICE_ACCOUNT non défini' };
+  // Sans clé Firebase, les rappels arrivent quand même dans la boîte de notifications du compte (site et application)
+  await db().query(`delete from inbox where created_at < now() - interval '90 days'`).catch(() => null);
   const nowLocal = new Date().toLocaleString('sv-SE', { timeZone: 'America/Port-au-Prince' }).replace(' ', 'T');
   const now = Date.parse(`${nowLocal}Z`);
   const today = nowLocal.slice(0, 10);
@@ -2621,7 +2703,7 @@ const runReminders: Handler = async (c) => {
     const body = kind === 'eve' ? `${ev.title} a lieu demain à ${time}` : kind === 'day' ? `${ev.title} a lieu aujourd’hui à ${time}` : `${ev.title} commence bientôt (${time})`;
     sent += await notifyHolders(ev.id, { title: 'Rappel', body, url: eventPath(ev), channel: 'reminders' });
   }
-  return { sent, premium };
+  return { sent, premium, rate, push: pushConfigured() };
 };
 
 export const routes: [method: string, pattern: string, handler: Handler][] = [
@@ -2652,6 +2734,11 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
     }
   }],
   ['GET', '/bootstrap', bootstrap],
+  ['GET', '/me/inbox', myInbox],
+  ['POST', '/tickets/:id/invite', inviteTicket],
+  ['GET', '/invites/:token', peekInvite],
+  ['POST', '/invites/:token/accept', acceptInvite],
+  ['POST', '/me/inbox/read', readInbox],
   ['POST', '/auth/signup', signup],
   ['POST', '/auth/verify-email', verifyEmail],
   ['POST', '/auth/resend-verification', resendVerification],

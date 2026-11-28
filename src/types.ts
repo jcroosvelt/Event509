@@ -19,6 +19,16 @@ export interface Category {
 
 export type TicketKind = 'free' | 'paid' | 'vip' | 'early_bird' | 'group';
 
+/** Palier de prix dégressif d'un type de billet (voir src/lib/pricing.ts). */
+export interface PriceTier {
+  id: string;
+  price: number;
+  /** Fin du palier (date locale de l'événement) ; absent = pas de date limite. */
+  until?: string;
+  /** Le palier dure tant que moins de N billets de ce type sont vendus (au total) ; absent = pas de limite en nombre. */
+  upTo?: number;
+}
+
 export interface TicketType {
   id: string;
   name: string;
@@ -31,6 +41,12 @@ export interface TicketType {
   maxPerOrder: number;
   groupSize?: number; // pour les billets groupe
   description?: string;
+  /** Paliers de prix dégressifs : le premier palier encore ouvert donne le prix, sinon `price`. */
+  tiers?: PriceTier[];
+  /** Remplis seulement à l'affichage (withTierPrices) : prix normal, billets restants et fin du palier en cours. */
+  regularPrice?: number;
+  tierLeft?: number;
+  tierUntil?: string;
 }
 
 export interface Session {
@@ -462,6 +478,8 @@ export interface NotificationItem {
   date: string;
   read: boolean;
   kind: 'reminder' | 'update' | 'sale' | 'system';
+  /** Page à ouvrir en touchant la notification (chemin du site). */
+  url?: string;
 }
 
 /** Avis laissé par un acheteur après l'événement (un seul par commande). */

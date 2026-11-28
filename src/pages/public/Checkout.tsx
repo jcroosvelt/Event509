@@ -14,6 +14,7 @@ import { EventCover } from '@/components/events';
 import { SeatMap } from '@/components/SeatMap';
 import { useSessionLabel } from '@/components/TicketCard';
 import { DISPLAY_CURRENCIES, type DisplayCurrency, type PaymentMethod, type PromoCode } from '@/types';
+import { withTierPrices } from '@/lib/pricing';
 
 // La carte bancaire passe toujours en premier (choix par défaut) ; les autres moyens sont secondaires
 const methods: { id: PaymentMethod; label: string; sub: string; icon: typeof CreditCard; color: string; logo?: string }[] = [
@@ -33,7 +34,7 @@ export default function Checkout() {
   const app = useApp();
   const { t, lang } = app;
   useTitle(t('Finaliser la commande'), { noindex: true });
-  const { data: ev, loading } = useAsync(() => getEvent(slug), [slug]);
+  const { data: ev, loading } = useAsync(() => getEvent(slug).then((x) => (x ? withTierPrices(x) : x)), [slug]);
   const sessionLabel = useSessionLabel();
   const occ = params.get('s') ?? undefined;
 

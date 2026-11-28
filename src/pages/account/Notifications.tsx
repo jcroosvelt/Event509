@@ -41,7 +41,7 @@ export default function Notifications() {
                   <IconBadge tone={k.tone}><k.icon className="h-[18px] w-[18px]" /></IconBadge>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <h2 className="font-semibold">{n.title}</h2>
+                      <h2 className="font-semibold">{n.url && n.url.startsWith('/') ? <Link to={n.url} onClick={() => markRead(n.id)} className="hover:underline">{n.title}</Link> : n.title}</h2>
                       {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" aria-label={t('Non lue')} />}
                     </div>
                     <p className="text-sm text-ink-soft">{n.body}</p>

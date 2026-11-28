@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as db from '@/data/mock';
-import { claimOrder, DEMO, detectPlace, fetchMe, fetchMyOrders, fetchMyTickets, locateByGps, probeSession, refreshCatalog, serverLogout, updateProfile, type Session_ } from '@/services/api';
+import { claimOrder, DEMO, detectPlace, fetchInbox, fetchMe, fetchMyOrders, fetchMyTickets, locateByGps, markInboxRead, probeSession, refreshCatalog, serverLogout, updateProfile, type Session_ } from '@/services/api';
 import { DEFAULT_PLACE, type Place, type TasteProfile } from '@/data/countries';
 import { translate, type Vars } from '@/lib/i18n';
 import { registerPush, unregisterPush } from '@/lib/push';
@@ -281,6 +281,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!DEMO && user) registerPush();
   }, [user]);
 
+  // Boîte de notifications du compte (rappels, réponses, alertes) : chargée à la connexion, puis toutes les 2 minutes et au retour sur l'onglet
+  useEffect(() => {
+    if (DEMO || !user) return;
+    let on = true;
+    const load = () => { fetchInbox().then((d) => { if (on) setNotifications(d.items); }).catch(() => undefined); };
+    load();
+    const timer = window.setInterval(load, 120_000);
+    const vis = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { on = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', vis); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
   const logout = useCallback(() => {
     // Avant d'effacer la session : le serveur doit encore reconnaître le compte pour retirer l'appareil
     void unregisterPush();
@@ -389,7 +402,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addOrder: (o) => setOrders((s) => [o, ...s]),
       updateOrder: (id, patch) => setOrders((s) => s.map((x) => (x.id === id ? { ...x, ...patch } : x))),
       notifications,
-      markRead: (id) => setNotifications((s) => s.map((n) => (!id || n.id === id ? { ...n, read: true } : n))),
+      markRead: (id) => {
+        setNotifications((s) => s.map((n) => (!id || n.id === id ? { ...n, read: true } : n)));
+        if (!DEMO && user) void markInboxRead(id).catch(() => undefined);
+      },
       pushNotification: (n) => setNotifications((s) => [{ ...n, id: `n${Date.now()}`, date: new Date().toISOString(), read: false }, ...s]),
       offlineScans,
       setOfflineScans: (fn) => setOfflineScansRaw((s) => fn(s)),

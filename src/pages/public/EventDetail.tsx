@@ -24,6 +24,8 @@ import { useSessionLabel } from '@/components/TicketCard';
 import NotFound from './NotFound';
 import type { Report, TicketType } from '@/types';
 import { intlLocale } from '@/lib/i18n';
+import { withTierPrices } from '@/lib/pricing';
+import { InviteBanner } from '@/components/InviteFriend';
 
 export function ticketAvailability(tt: TicketType) {
   const now = new Date();
@@ -47,7 +49,7 @@ export default function EventDetail() {
   const { slug = '' } = useParams();
   const nav = useNavigate();
   const { lang, currency, reminders, toggleReminder, follows, toggleFollow, toast, t, user, recordView } = useApp();
-  const { data: ev, loading } = useAsync(() => getEvent(slug), [slug]);
+  const { data: ev, loading } = useAsync(() => getEvent(slug).then((x) => (x ? withTierPrices(x) : x)), [slug]);
   const { data: others } = useAsync(() => listEvents({ sort: 'popular' }), []);
   const { data: resale } = useAsync(() => (ev ? listResale(ev.id) : Promise.resolve([])), [ev?.id]);
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -236,6 +238,8 @@ export default function EventDetail() {
             </Button>
           </div>
 
+          <InviteBanner />
+
           <section aria-labelledby="h-about">
             <SectionHeader id="h-about" title={t('À propos')} />
             <p className="whitespace-pre-line leading-relaxed text-ink-soft">{ev.description}</p>
@@ -329,7 +333,16 @@ export default function EventDetail() {
                           <Badge tone={kindLabel[tt.kind].tone}>{t(kindLabel[tt.kind].label)}</Badge>
                         </div>
                         {tt.description && <p className="mt-1 text-xs text-ink-muted">{tt.description}</p>}
-                        <div className="mt-2 text-lg font-extrabold">{shownPrice(tt.price)}</div>
+                        <div className="mt-2 flex flex-wrap items-baseline gap-2">
+                          <span className="text-lg font-extrabold">{shownPrice(tt.price)}</span>
+                          {tt.regularPrice !== undefined && <span className="text-sm text-ink-muted line-through">{shownPrice(tt.regularPrice)}</span>}
+                          {tt.regularPrice !== undefined && <Badge tone="orange">{t('Prix de lancement')}</Badge>}
+                        </div>
+                        {tt.regularPrice !== undefined && (tt.tierLeft !== undefined || tt.tierUntil) && (
+                          <div className="text-xs font-semibold text-orange-700">
+                            {tt.tierLeft !== undefined ? t('Plus que {n} à ce prix', { n: tt.tierLeft }) : ''}{tt.tierLeft !== undefined && tt.tierUntil ? ' · ' : ''}{tt.tierUntil ? t('Jusqu’au {date}', { date: dateShort(tt.tierUntil, lang) }) : ''}
+                          </div>
+                        )}
                         {a.label && <div className={cx('text-xs font-semibold', a.ok ? 'text-orange-700' : 'text-ink-soft')}>{t(a.label, { n: a.left })}</div>}
                         {a.label === 'Complet' && <WaitlistButton eventId={ev.id} ticketTypeId={tt.id} />}
                       </div>

@@ -7,6 +7,7 @@ import { isBoosted } from '@/lib/boost';
 import { convert, cx, dayParts, money, time } from '@/lib/format';
 import type { EventItem } from '@/types';
 import { Badge, IconBadge } from './ui';
+import { activeTier } from '@/lib/pricing';
 
 export function categoryOf(id: string) {
   return categories.find((c) => c.id === id);
@@ -45,7 +46,7 @@ export function EventCover({ event, className, children }: { event: EventItem; c
 /** Prix d'appel : le moins cher des billets payants ; « Gratuit » seulement si tout est gratuit. */
 export function usePriceLabel(e: EventItem) {
   const { currency, lang, t } = useApp();
-  const paid = e.tickets.filter((x) => x.price > 0).map((x) => x.price);
+  const paid = e.tickets.map((x) => activeTier(x).price).filter((p) => p > 0);
   const p = paid.length ? Math.min(...paid) : minPrice(e);
   if (p === 0) return t('Gratuit');
   return t('Dès {price}', { price: money(Math.round(convert(p, e.currency, currency) * 100) / 100, currency, lang) });

@@ -14,6 +14,8 @@ import { CategoryIcon, EventCard } from '@/components/events';
 import { SeatMap } from '@/components/SeatMap';
 import NotFound from '../public/NotFound';
 import type { CategoryId, Currency, EventItem, SeatMapConfig, Session, TicketKind, TicketType } from '@/types';
+import { MAX_TIERS } from '@/lib/pricing';
+import type { PriceTier } from '@/types';
 
 const covers = [
   'linear-gradient(135deg, #1509F3 0%, #0C0640 100%)',
@@ -105,6 +107,7 @@ export default function EventEditor() {
     up({ tickets: ev.tickets.map((x) => (x.id === tid ? { ...x, ...p } : x)) });
     setErrors((er) => ({ ...er, [`t-${tid}`]: '' }));
   };
+  const upTier = (tt: { id: string; tiers?: PriceTier[] }, i: number, patch: Partial<PriceTier>) => upT(tt.id, { tiers: (tt.tiers ?? []).map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const upS = (sid: string, p: Partial<Session>) => up({ sessions: (ev.sessions ?? []).map((s) => (s.id === sid ? { ...s, ...p } : s)) });
   const map: SeatMapConfig = seatMapOf(ev);
   const upMap = (p: Partial<SeatMapConfig>) => up({ seatMap: { ...map, ...p } });
@@ -459,6 +462,27 @@ export default function EventEditor() {
                     <Field label={t('Maximum par commande')}><NumberInput min={1} max={50} value={x.maxPerOrder} onValue={(n) => upT(x.id, { maxPerOrder: n })} /></Field>
                     {x.kind === 'group' && <Field label={t('Personnes par pack')}><NumberInput min={2} max={50} value={x.groupSize ?? 5} onValue={(n) => upT(x.id, { groupSize: n })} /></Field>}
                     <Field label={t('Description')} hint={t('Optionnel')} className="sm:col-span-2 lg:col-span-4"><Input value={x.description ?? ''} onChange={(e) => upT(x.id, { description: e.target.value })} placeholder={t('Ce qui est inclus')} /></Field>
+                    {x.kind !== 'free' && (
+                      <div className="space-y-3 rounded-2xl bg-canvas p-3 sm:col-span-2 lg:col-span-4">
+                        <div>
+                          <h3 className="text-sm font-bold">{t('Tarifs dégressifs')}</h3>
+                          <p className="text-xs text-ink-muted">{t('Le premier palier encore ouvert donne le prix ; ensuite, le prix normal ci-dessus s’applique.')}</p>
+                        </div>
+                        {(x.tiers ?? []).map((p, i) => (
+                          <div key={p.id} className="grid items-end gap-3 sm:grid-cols-[1fr_1.4fr_1fr_auto]">
+                            <Field label={t('Prix du palier')}><NumberInput decimal min={0} value={p.price} onValue={(n) => upTier(x, i, { price: n })} /></Field>
+                            <Field label={t('Jusqu’au')}><Input type="datetime-local" value={local(p.until ?? '')} onChange={(e) => upTier(x, i, { until: e.target.value || undefined })} /></Field>
+                            <Field label={t('Ou jusqu’à (billets vendus)')} hint={t('0 = pas de limite')}><NumberInput min={0} value={p.upTo ?? 0} onValue={(n) => upTier(x, i, { upTo: n > 0 ? n : undefined })} /></Field>
+                            <Button variant="outline" size="sm" aria-label={t('Retirer le palier {n}', { n: i + 1 })} onClick={() => upT(x.id, { tiers: (x.tiers ?? []).filter((_, j) => j !== i) })}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+                          </div>
+                        ))}
+                        {(x.tiers?.length ?? 0) < MAX_TIERS && (
+                          <Button variant="soft" size="sm" onClick={() => upT(x.id, { tiers: [...(x.tiers ?? []), { id: uid('p'), price: Math.max(0, Math.round(x.price * 0.8)), upTo: Math.max(1, Math.round(x.quota / 4)) }] })}>
+                            <Plus className="h-4 w-4" aria-hidden /> {t('Ajouter un palier')}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </Card>
               ))}

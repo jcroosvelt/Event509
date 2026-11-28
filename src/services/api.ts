@@ -19,6 +19,7 @@ import { DEFAULT_FEES, type FeeSettings } from '@/lib/fees';
 import { ApiError } from '@/lib/errors';
 import { isBoosted } from '@/lib/boost';
 import { blobToBase64, blobToDataUrl } from '@/lib/image';
+import { activeTier } from '@/lib/pricing';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? '';
 /** Mode démo : actif tant qu'aucun backend n'est configuré (affiche les aides de test). */
@@ -327,7 +328,7 @@ export function locateByGps(): Promise<Pick<Place, 'country' | 'city'> | null> {
 }
 
 export function minPrice(e: EventItem) {
-  return Math.min(...e.tickets.map((t) => t.price));
+  return Math.min(...e.tickets.map((t) => activeTier(t).price));
 }
 
 export async function listEvents(f: EventFilters = {}): Promise<EventItem[]> {
@@ -1505,3 +1506,13 @@ export async function uploadApk(file: File, announce: boolean, onProgress: (done
   }
   return http('/admin/app/upload/finish', { method: 'POST', body: JSON.stringify({ uploadId, chunks: count, announce }) });
 }
+
+/** Boîte de notifications du compte connecté (rappels, réponses, alertes). */
+export const fetchInbox = () => http<{ unread: number; items: import('@/types').NotificationItem[] }>('/me/inbox');
+export const markInboxRead = (id?: string) => http<{ ok: boolean }>('/me/inbox/read', { method: 'POST', body: JSON.stringify({ id }) });
+
+/** Invitations par billets groupés : un lien par billet, offert à un ami qui reçoit son propre billet (nouveau QR). */
+export const inviteTicket = (ticketId: string) => http<{ token: string; url: string; expiresInDays: number }>(`/tickets/${encodeURIComponent(ticketId)}/invite`, { method: 'POST', body: '{}' });
+export interface InvitePreview { valid: boolean; reason?: string; inviter?: string; ticketName?: string; event?: { id: string; slug: string; title: string; start: string } }
+export const peekInvite = (token: string) => http<InvitePreview>(`/invites/${encodeURIComponent(token)}`);
+export const acceptInvite = (token: string) => http<{ ticketId: string; code: string; eventSlug: string; orderLink: string }>(`/invites/${encodeURIComponent(token)}/accept`, { method: 'POST', body: '{}' });

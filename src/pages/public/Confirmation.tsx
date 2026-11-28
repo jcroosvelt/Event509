@@ -15,6 +15,7 @@ import { useSessionLabel } from '@/components/TicketCard';
 import { Button, ButtonLink, Card, Loading } from '@/components/ui';
 import { TicketCard } from '@/components/TicketCard';
 import type { IssuedTicket, Order } from '@/types';
+import { InviteFriend } from '@/components/InviteFriend';
 
 /**
  * Confirmation d'achat. Elle se retrouve sans compte : le lien reçu par email (avec sa clé) rouvre la commande
@@ -164,6 +165,16 @@ export default function Confirmation() {
       )}
 
       {!pending && <div className="space-y-4">{tickets.map((x) => <TicketCard key={x.id} ticket={x} linked={mine} />)}</div>}
+
+      {!pending && user && mine && tickets.filter((x) => x.status === 'valid').length > 1 && (
+        <Card className="mt-6">
+          <h2 className="font-bold">{t('Invitez vos amis')}</h2>
+          <p className="mb-3 text-sm text-ink-soft">{t('Chaque ami reçoit son propre billet, avec son propre code QR : envoyez-lui un lien.')}</p>
+          <div className="flex flex-wrap gap-2">
+            {tickets.filter((x) => x.status === 'valid').slice(1).map((x, i) => <InviteFriend key={x.id} ticketId={x.id} eventTitle={events.find((e) => e.id === x.eventId)?.title ?? ''} variant="outline" label={t('Inviter pour le billet {n}', { n: i + 2 })} />)}
+          </div>
+        </Card>
+      )}
 
       {!pending && key && (
         <Card className="mt-6">

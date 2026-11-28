@@ -15,6 +15,7 @@ import { Badge, Button, Card, Field, Input, Modal, ProgressBar } from '@/compone
 import { EventCover } from '@/components/events';
 import { statusLabel, useSessionLabel } from '@/components/TicketCard';
 import { safeHref } from '@/lib/safeUrl';
+import { InviteFriend } from '@/components/InviteFriend';
 
 /** Jeton tournant : le QR change toutes les 30 s pour décourager les captures d'écran. */
 function useRotatingToken(seconds = 30) {
@@ -189,6 +190,7 @@ export default function TicketDetail() {
           <Card className="mt-4 grid grid-cols-2 gap-2 p-2">
             <Button variant="ghost" onClick={() => setTransferOpen(true)}><Send className="h-4 w-4" aria-hidden /> {t('Transférer')}</Button>
             <Button variant="ghost" onClick={() => setResaleOpen(true)}><Tag className="h-4 w-4" aria-hidden /> {t('Revendre')}</Button>
+            <InviteFriend ticketId={tk.id} eventTitle={ev.title} />
           </Card>
         </>
       )}

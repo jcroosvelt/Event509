@@ -896,3 +896,28 @@ create table if not exists comment_likes (
 create index if not exists comment_likes_user on comment_likes(user_id);
 alter table post_comments add column if not exists parent_id text references post_comments(id) on delete cascade;
 create index if not exists post_comments_parent on post_comments(parent_id);
+
+-- Boîte de notifications du compte (rappels, réponses, alertes) : visible dans le site et l'application, même sans notifications push
+create table if not exists inbox (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  title text not null,
+  body text not null,
+  url text,
+  channel text not null default 'updates',
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index if not exists inbox_user on inbox(user_id, created_at desc);
+
+-- Invitations par billets groupés : un lien par billet, valable 7 jours, utilisable une seule fois
+create table if not exists ticket_invites (
+  token text primary key,
+  ticket_id text not null,
+  inviter_id text not null references users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  used_by text
+);
+create index if not exists ticket_invites_ticket on ticket_invites(ticket_id);

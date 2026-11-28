@@ -105,8 +105,39 @@ export async function sendPush(tokens: string[], m: PushMessage): Promise<number
   }
 }
 
+/** Dépose la notification dans la boîte de chaque compte (consultable dans le site et l'application, même sans push). */
+export async function inboxAdd(userIds: string[], m: PushMessage) {
+  const ids = [...new Set(userIds)].slice(0, 5000);
+  if (!ids.length) return;
+  try {
+    await db().query(
+      `insert into inbox (id, user_id, title, body, url, channel) select 'nb_' || md5(random()::text || clock_timestamp()::text || u), u, $2, $3, $4, $5 from unnest($1::text[]) as u`,
+      [ids, m.title.slice(0, 120), m.body.slice(0, 400), m.url ?? null, m.channel ?? 'updates']);
+  } catch (e) {
+    console.error('[inbox] échec', e);
+  }
+}
+
+/** Comptes correspondant à des adresses email. */
+async function usersOfEmails(emails: string[]) {
+  if (!emails.length) return [];
+  return (await all<{ id: string }>(`select id from users where lower(email) = any($1) and status = 'active'`, [emails.map((e) => e.toLowerCase())])).map((r) => r.id);
+}
+
+async function pushUsers(userIds: string[], m: PushMessage) {
+  if (!pushConfigured() || !userIds.length) return 0;
+  const rows = await all<{ token: string }>(`select distinct token from device_tokens where user_id = any($1)`, [userIds]);
+  return sendPush(rows.map((r) => r.token), m);
+}
+async function pushEmails(emails: string[], m: PushMessage) {
+  if (!pushConfigured() || !emails.length) return 0;
+  const rows = await all<{ token: string }>(`select distinct token from device_tokens where buyer_email = any($1)`, [emails.map((e) => e.toLowerCase())]);
+  return sendPush(rows.map((r) => r.token), m);
+}
+
 /** Notifie des comptes (organisateurs, équipe). */
 export async function notifyUsers(userIds: string[], m: PushMessage) {
+  await inboxAdd(userIds, m);
   if (!pushConfigured() || !userIds.length) return 0;
   const rows = await all<{ token: string }>(`select distinct token from device_tokens where user_id = any($1)`, [userIds]);
   return sendPush(rows.map((r) => r.token), m);
@@ -114,6 +145,7 @@ export async function notifyUsers(userIds: string[], m: PushMessage) {
 
 /** Notifie des participants par leur email (appareils enregistrés avec la clé de leur commande). */
 export async function notifyEmails(emails: string[], m: PushMessage) {
+  await inboxAdd(await usersOfEmails(emails), m);
   if (!pushConfigured() || !emails.length) return 0;
   const rows = await all<{ token: string }>(`select distinct token from device_tokens where buyer_email = any($1)`, [emails.map((e) => e.toLowerCase())]);
   return sendPush(rows.map((r) => r.token), m);
@@ -123,6 +155,7 @@ export async function notifyEmails(emails: string[], m: PushMessage) {
 export async function notifyAudience(who: { userIds?: (string | null | undefined)[]; emails?: (string | null | undefined)[] }, m: PushMessage) {
   const users = (who.userIds ?? []).filter((x): x is string => !!x);
   const emails = (who.emails ?? []).filter((x): x is string => !!x).map((e) => e.toLowerCase());
+  await inboxAdd([...users, ...(await usersOfEmails(emails))], m);
   if (!pushConfigured() || (!users.length && !emails.length)) return 0;
   const rows = await all<{ token: string }>(`select distinct token from device_tokens where user_id = any($1) or buyer_email = any($2)`, [users, emails]);
   return sendPush(rows.map((r) => r.token), m);
@@ -153,9 +186,11 @@ export async function holderUserIds(eventId: string) {
 
 /** Notifie tous les détenteurs de billets valables d'un événement (par compte et par email). */
 export async function notifyHolders(eventId: string, m: PushMessage) {
-  if (!pushConfigured()) return 0;
   const [emails, users] = await Promise.all([holderEmails(eventId), holderUserIds(eventId)]);
-  const [a, b] = await Promise.all([notifyEmails(emails, m), notifyUsers(users, m)]);
+  // Une seule entrée dans la boîte par personne (compte et email d'achat confondus), puis l'envoi push aux appareils
+  await inboxAdd([...users, ...(await usersOfEmails(emails))], m);
+  if (!pushConfigured()) return 0;
+  const [a, b] = await Promise.all([pushEmails(emails, m), pushUsers(users, m)]);
   return a + b;
 }
 
