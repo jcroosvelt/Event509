@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowLeft, Armchair, CalendarDays, Download, MapPin, MonitorPlay, RefreshCw, Send, ShieldCheck, Sun, Tag, WalletCards } from 'lucide-react';
+import { ArrowLeft, Armchair, CalendarDays, Download, MapPin, MonitorPlay, Send, ShieldCheck, Sun, Tag, WalletCards } from 'lucide-react';
 import { events } from '@/data/mock';
 import { cancelResale, getOrderByKey, listForResale, transferTicket } from '@/services/api';
 import { guestOrderKey, useApp } from '@/store/app';
@@ -11,24 +11,11 @@ import { isEmail, useForm, cleanNumber } from '@/lib/form';
 import { downloadTicketImage } from '@/lib/ticketImage';
 import { ticketImageOpts } from '@/lib/ticketImageOpts';
 import { useTicketScreen } from '@/lib/appBridge';
-import { Badge, Button, Card, Field, Input, Modal, ProgressBar } from '@/components/ui';
+import { Badge, Button, Card, Field, Input, Modal } from '@/components/ui';
 import { EventCover } from '@/components/events';
 import { statusLabel, useSessionLabel } from '@/components/TicketCard';
 import { safeHref } from '@/lib/safeUrl';
 import { InviteFriend } from '@/components/InviteFriend';
-import { useQrValue } from '@/lib/qr';
-
-/** Jeton tournant : le QR change toutes les 30 s pour décourager les captures d'écran. */
-function useRotatingToken(seconds = 30) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const i = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(i);
-  }, []);
-  const win = Math.floor(now / (seconds * 1000));
-  const left = seconds - Math.floor((now / 1000) % seconds);
-  return { token: win.toString(36).slice(-5).toUpperCase(), left, seconds };
-}
 
 export default function TicketDetail() {
   const { id } = useParams();
@@ -46,9 +33,6 @@ export default function TicketDetail() {
   }, [needStream, tk]);
   const tt = ev?.tickets.find((x) => x.id === tk?.ticketTypeId);
   useTitle(ev ? t('Billet — {event}', { event: ev.title }) : t('Billet'));
-  const rot = useRotatingToken();
-  const dyn = useQrValue(tk?.code ?? '', tk?.qrKey, tk ? `${tk.code}.${rot.token}` : '');
-  const { left, seconds } = dyn.dynamic ? { left: dyn.left, seconds: 30 } : rot;
   const session = useSessionLabel();
   const qrRef = useRef<HTMLDivElement>(null);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -139,7 +123,7 @@ export default function TicketDetail() {
           <div ref={qrRef} className="mx-auto w-fit rounded-3xl bg-white p-3 ring-1 ring-line">
             {active ? (
               <QRCodeSVG
-                value={dyn.value}
+                value={tk.code}
                 size={220}
                 fgColor="#0C0640"
                 bgColor="#FFFFFF"
@@ -156,11 +140,6 @@ export default function TicketDetail() {
           </div>
           {active && (
             <div className="mx-auto mt-3 max-w-[220px]">
-              <div className="mb-1 flex items-center justify-between text-[11px] text-ink-muted">
-                <span className="flex items-center gap-1"><RefreshCw className="h-3 w-3" aria-hidden /> {t('Code dynamique')}</span>
-                <span aria-hidden>{left}s</span>
-              </div>
-              <ProgressBar value={left / seconds} className="h-1" label={t('Renouvellement du code')} />
               <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-ink-muted"><Sun className="h-3 w-3" aria-hidden /> {t('Montez la luminosité de l’écran au scan')}</p>
             </div>
           )}
@@ -186,14 +165,10 @@ export default function TicketDetail() {
 
       {active && (
         <>
-          {dyn.dynamic ? (
-            <p className="mt-4 rounded-2xl bg-brand-50 p-3 text-center text-xs text-ink-soft" role="note">{t('QR animé : il change toutes les 30 secondes et fonctionne même sans connexion. Une capture d’écran ne sera pas acceptée à l’entrée.')}</p>
-          ) : (
           <div className="mt-4 grid grid-cols-2 gap-2">
             <Button variant="dark" onClick={() => setWalletOpen(true)}><WalletCards className="h-4 w-4" aria-hidden /> {t('Ajouter au Wallet')}</Button>
             <Button variant="outline" onClick={saveImage}><Download className="h-4 w-4" aria-hidden /> {t('Enregistrer')}</Button>
           </div>
-          )}
           <Card className="mt-4 grid grid-cols-2 gap-2 p-2">
             <Button variant="ghost" onClick={() => setTransferOpen(true)}><Send className="h-4 w-4" aria-hidden /> {t('Transférer')}</Button>
             <Button variant="ghost" onClick={() => setResaleOpen(true)}><Tag className="h-4 w-4" aria-hidden /> {t('Revendre')}</Button>

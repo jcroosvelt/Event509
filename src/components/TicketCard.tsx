@@ -5,7 +5,6 @@ import { events } from '@/data/mock';
 import { useApp } from '@/store/app';
 import { cx, dateShort, time } from '@/lib/format';
 import type { IssuedTicket } from '@/types';
-import { useQrValue } from '@/lib/qr';
 import { Badge, type Tone } from './ui';
 import { EventCover } from './events';
 
@@ -28,7 +27,6 @@ export function useSessionLabel() {
 export function TicketCard({ ticket, compact, linked = true }: { ticket: IssuedTicket; compact?: boolean; linked?: boolean }) {
   const { lang, t } = useApp();
   const session = useSessionLabel();
-  const qr = useQrValue(ticket.code, ticket.qrKey);
   const ev = events.find((e) => e.id === ticket.eventId);
   if (!ev) return null;
   const tt = ev.tickets.find((x) => x.id === ticket.ticketTypeId);
@@ -63,7 +61,7 @@ export function TicketCard({ ticket, compact, linked = true }: { ticket: IssuedT
         {!compact && ticket.status === 'valid' && (
           // Le QR reste noir sur blanc dans les deux thèmes pour être lisible par les scanners
           <div className="rounded-2xl bg-white p-1.5 ring-1 ring-line">
-            <QRCodeSVG value={qr.value} size={84} fgColor="#0C0640" bgColor="#FFFFFF" level="M" aria-label={t('QR code du billet {code}', { code: ticket.code })} />
+            <QRCodeSVG value={ticket.code} size={84} fgColor="#0C0640" bgColor="#FFFFFF" level="M" aria-label={t('QR code du billet {code}', { code: ticket.code })} />
           </div>
         )}
       </div>

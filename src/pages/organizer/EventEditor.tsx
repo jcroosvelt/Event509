@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Copy, Eye, ImagePlus, Info, MapPin, MonitorPlay, Plus, Radio, Trash2, X } from 'lucide-react';
 import { categories, organizers } from '@/data/mock';
-import { eventRefundDays, getEvent, rowLetter, saveEvent, seatMapOf, uploadFile } from '@/services/api';
+import { eventRefundDays, getEvent, rotateOfflineKey, rowLetter, saveEvent, seatMapOf, uploadFile } from '@/services/api';
 import { shrinkImage } from '@/lib/image';
 import { COUNTRIES, KNOWN_CITIES, countryName, countryOfEvent, DEFAULT_COUNTRY } from '@/data/countries';
 import { useApp } from '@/store/app';
@@ -39,12 +39,25 @@ const inDays = (days: number, h = 0) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:00`;
 };
 
+/** Rotation de la clé du contrôle sans connexion : les téléphones de l'équipe effacent leur copie de la liste au prochain contact. */
+function RotateKey({ eventId }: { eventId: string }) {
+  const { t, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button type="button" variant="outline" size="sm" className="mt-3" loading={busy} onClick={async () => {
+      if (!window.confirm(t('Changer la clé ? Les téléphones de l’équipe devront se reconnecter et télécharger de nouveau la liste. Les entrées non synchronisées de l’ancienne clé seront refusées.'))) return;
+      setBusy(true);
+      try { await rotateOfflineKey(eventId); toast(t('Clé changée : les anciennes copies de la liste seront effacées')); } catch (e) { toast(e instanceof Error ? e.message : t('Action impossible. Réessayez.'), 'error'); } finally { setBusy(false); }
+    }}>{t('Changer la clé (rotation)')}</Button>
+  );
+}
+
 const blank = (orgId: string): EventItem => ({
   id: `e${Date.now()}`, slug: '', title: '', description: '', cover: covers[0], categories: [],
   start: inDays(30, 19), end: inDays(30, 23), sessions: [], recurring: null,
   venue: { name: '', address: '', city: 'Port-au-Prince' }, online: null, currency: 'HTG',
   tickets: [{ id: uid('t'), name: 'Standard', kind: 'paid', price: 1000, quota: 200, sold: 0, salesStart: inDays(0), salesEnd: inDays(30, 18), maxPerOrder: 6 }],
-  organizerId: orgId, status: 'draft', seated: false, maxPerPerson: 6, views: 0, dynamicQr: true,
+  organizerId: orgId, status: 'draft', seated: false, maxPerPerson: 6, views: 0,
 });
 
 const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -430,7 +443,21 @@ export default function EventEditor() {
                 <Field label={t('Limite par personne')} hint={t('Limite la revente abusive')}><NumberInput min={1} max={50} value={ev.maxPerPerson} onValue={(n) => up({ maxPerPerson: n })} /></Field>
                 <div className="flex items-end pb-2"><Toggle checked={ev.seated} onChange={(v) => up({ seated: v })} label={t('Plan de salle')} description={t('Places numérotées')} /></div>
                 <div className="flex items-end pb-2 sm:col-span-3"><Toggle checked={ev.commentsEnabled !== false} onChange={(v) => up({ commentsEnabled: v })} label={t('Commentaires ouverts')} description={t('Les membres peuvent commenter avec texte, photos, GIF, vidéos et stickers')} /></div>
-                <div className="flex items-end pb-2 sm:col-span-3"><Toggle checked={ev.dynamicQr === true} onChange={(v) => up({ dynamicQr: v })} label={t('QR code animé (anti-capture d’écran)')} description={t('Le QR du billet change toutes les 30 secondes et reste vérifiable sans connexion. Les captures d’écran et les QR imprimés ne sont plus acceptés.')} /></div>
+                <div className="sm:col-span-3">
+                  <Toggle checked={ev.offlineCheckin === true} onChange={(v) => up({ offlineCheckin: v })} label={t('Contrôle d’entrée sans connexion')} description={t('À activer seulement si le réseau est mauvais sur place. Les téléphones de l’équipe gardent la liste des participants et valident même sans Internet.')} />
+                  {ev.offlineCheckin === true && (
+                    <div className="mt-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900" role="note">
+                      <p className="font-bold">{t('À savoir avant de l’activer')}</p>
+                      <ul className="mt-1 list-disc space-y-1 pl-5">
+                        <li>{t('Deux scanners sans connexion ne se voient pas : un même billet peut entrer deux fois. Le doublon n’est détecté qu’à la synchronisation, quand l’entrée a déjà eu lieu.')}</li>
+                        <li>{t('La liste des participants (noms, billets) est enregistrée sur chaque téléphone de l’équipe. Si un téléphone est perdu, changez la clé : les copies sont effacées.')}</li>
+                        <li>{t('Une capture d’écran d’un QR reste valable tant que le billet n’a pas servi.')}</li>
+                        <li>{t('Avec du réseau, le contrôle en ligne reste plus sûr : préférez-le quand c’est possible.')}</li>
+                      </ul>
+                      {ev.id && <RotateKey eventId={ev.id} />}
+                    </div>
+                  )}
+                </div>
                 <Field className="sm:col-span-3" label={t('Remboursement possible jusqu’à (jours avant l’événement)')} hint={t('0 = aucun remboursement (sauf annulation). L’argent de l’événement ne vous est versé qu’une fois ce délai terminé.')}>
                   <NumberInput min={0} max={30} value={eventRefundDays(ev)} onValue={(n) => up({ refundDays: n })} />
                 </Field>

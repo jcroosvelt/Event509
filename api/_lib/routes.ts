@@ -37,7 +37,6 @@ import { claimOnce, holderEmails, holderUserIds, notifyAllDevices, notifyAudienc
 import { readableBrand } from './color.js';
 import { checkFile, DOC_TYPES, safeName, validCover, type FileKind } from './files.js';
 import { computeFees, convert, DEFAULT_FEES, DEFAULT_RATES, isDisplayCurrency, RATES, round as roundCur, setRates, USD_TO_HTG, type Currency, type FeeSettings } from './fees.js';
-import { eventQrKey, parseQr, ticketQrKey, verifyQr } from './qr.js';
 import { activeTier, cleanTiers } from '../../src/lib/pricing.js';
 
 export class HttpError extends Error {
@@ -964,7 +963,7 @@ async function orderAccess(c: Ctx, id: string, key: string, q: Q = db()) {
 
 const getOrder: Handler = async (c) => {
   const r = await orderAccess(c, c.params.id, str(c.query.k, 60));
-  const tickets = await withQrKeys(await docs<IssuedTicket>(`select data from tickets where order_id = $1 order by id`, [c.params.id]));
+  const tickets = await docs<IssuedTicket>(`select data from tickets where order_id = $1 order by id`, [c.params.id]);
   const ev = await eventById(r.data.eventId);
   return { order: r.data, tickets, event: ev && (PAID_ORDER.includes(r.data.status) ? ev : publicEvent(ev, c.user)), claimed: !!r.user_id };
 };
@@ -980,17 +979,11 @@ const claimOrder: Handler = async (c) => {
 
 // Un billet appartient à un compte seulement si sa commande y est rattachée (achat connecté, ou lien de commande réclamé).
 // Une adresse email seule ne suffit jamais : elle n'est pas vérifiée à l'inscription.
-/** Billets d'un événement à QR dynamique : la clé du billet (jamais le secret du serveur) est remise à son détenteur pour fabriquer le QR, même hors ligne. */
-async function withQrKeys(tickets: IssuedTicket[], q: Q = db()): Promise<IssuedTicket[]> {
-  const dyn = new Map<string, boolean>();
-  for (const id of new Set(tickets.map((t) => t.eventId))) dyn.set(id, (await eventById(id, q))?.dynamicQr === true);
-  return tickets.map((t) => (dyn.get(t.eventId) && t.status === 'valid' ? { ...t, qrKey: ticketQrKey(t.eventId, t.code).toString('base64url') } : t));
-}
 const myTickets: Handler = async (c) => {
   const u = auth(c);
-  return withQrKeys(await docs<IssuedTicket>(
+  return docs<IssuedTicket>(
     `select t.data from tickets t join orders o on o.id = t.order_id
-     where o.user_id = $1 and o.status <> 'pending' and t.status <> 'pending' order by t.data->>'purchasedAt' desc nulls last`, [u.id]));
+     where o.user_id = $1 and o.status <> 'pending' and t.status <> 'pending' order by t.data->>'purchasedAt' desc nulls last`, [u.id]);
 };
 const myOrders: Handler = async (c) => {
   const u = auth(c);
@@ -1259,7 +1252,9 @@ const saveEvent: Handler = async (c) => {
     // Délai de remboursement (jours avant l'événement, 0 = aucun remboursement) : entier de 0 à 30, sinon le délai par défaut
     refundDays: typeof e.refundDays === 'number' && Number.isInteger(e.refundDays) && e.refundDays >= 0 && e.refundDays <= MAX_REFUND_DAYS ? e.refundDays : undefined,
     commentsEnabled: e.commentsEnabled === false ? false : undefined,
-    dynamicQr: e.dynamicQr === true ? true : undefined,
+    // Contrôle sans connexion : option de l'organisateur (désactivée par défaut) ; la rotation est tenue par le serveur
+    offlineCheckin: e.offlineCheckin === true ? true : undefined,
+    offlineEpoch: existing?.data.offlineEpoch ?? 1,
     featured: existing?.data.featured ?? false,
     // Le boost (payant) n'est jamais modifiable par le formulaire
     boostedUntil: existing?.data.boostedUntil,
@@ -1458,32 +1453,13 @@ const attendees: Handler = async (c) => {
   return list.map((a) => ({ ...a, email: '', phone: '', amount: 0, orderId: '' }));
 };
 
-/**
- * Lecture d'un QR (ou d'un code saisi) à l'entrée : renvoie le code du billet, ou la raison du refus.
- * Événement à QR dynamique : le QR signé et récent est obligatoire (une capture d'écran périmée est refusée) ;
- * le code saisi à la main n'est accepté que de l'équipe qui voit la liste des participants.
- */
-async function readScan(orgId: string, raw: string, manual: boolean, user: UserRow, atMs = Date.now()): Promise<{ code: string } | { reason: 'unknown' | 'static_qr' | 'bad_qr' | 'expired_qr' }> {
-  const p = parseQr(raw);
-  const code = (p?.code ?? raw).toUpperCase();
-  const t = (await docs<IssuedTicket>(`select t.data from tickets t join events e on e.id = t.event_id where e.organizer_id = $1 and t.code = $2`, [orgId, code]))[0];
-  if (!t) return { reason: 'unknown' };
-  const ev = await eventById(t.eventId);
-  if (!ev?.dynamicQr) return { code };
-  if (p) {
-    const v = verifyQr(eventQrKey(t.eventId), p, atMs);
-    return v === 'ok' ? { code } : { reason: v === 'expired' ? 'expired_qr' : 'bad_qr' };
-  }
-  if (manual && effectivePerms(user).includes('attendees')) return { code };
-  return { reason: 'static_qr' };
-}
+/** Code d'un billet lu à l'entrée : le QR contient le code du billet (anciens QR « code.jeton » acceptés). */
+const scanCode = (raw: string) => raw.split('.')[0]!.trim().toUpperCase();
 
 const checkin: Handler = async (c) => {
   const orgId = org(c, 'checkin');
   const eventId = str(c.body.eventId, 60);
-  const scan = await readScan(orgId, str(c.body.code, 90), c.body.manual === true, c.user!);
-  if ('reason' in scan) return { ok: false, reason: scan.reason };
-  const code = scan.code;
+  const code = scanCode(str(c.body.code, 90));
   // Mise à jour atomique : un billet ne peut être validé qu'une seule fois, même avec deux scanners
   const done = await one<{ data: IssuedTicket }>(
     `update tickets t set status = 'used', checked_in_at = now(),
@@ -1506,18 +1482,28 @@ const checkin: Handler = async (c) => {
 };
 
 /**
- * Contrôle sans connexion, en équipe : la clé de contrôle de l'événement permet à CHAQUE téléphone de l'équipe de vérifier
- * un QR dynamique sans réseau. Remise seulement au personnel de contrôle de l'organisation, pour les événements du jour (±2 jours).
+ * Contrôle sans connexion : option choisie par l'organisateur (problème de réseau sur place). Indique si l'équipe peut garder la liste
+ * des participants sur ses téléphones, et la « clé » en cours (rotation) : après un changement de clé, les téléphones effacent leur copie
+ * et en téléchargent une nouvelle ; les entrées d'une ancienne clé sont refusées à la synchronisation.
  */
-const checkinKeys: Handler = async (c) => {
+const checkinOffline: Handler = async (c) => {
   const orgId = org(c, 'checkin');
   const e = await eventById(str(c.query.eventId, 60));
   if (!e || e.organizerId !== orgId) fail(404, 'Événement introuvable');
-  return {
-    dynamic: e!.dynamicQr === true,
-    key: e!.dynamicQr === true ? eventQrKey(e!.id).toString('base64url') : null,
-    serverTime: new Date().toISOString(),
-  };
+  // La copie locale n'est valable que jusqu'à 12 h après la fin de l'événement
+  const until = new Date(Date.parse(e!.end) + 12 * 3600_000).toISOString();
+  return { enabled: e!.offlineCheckin === true, epoch: e!.offlineEpoch ?? 1, expiresAt: until };
+};
+
+/** Rotation : change la clé du contrôle sans connexion (téléphone perdu ou volé, équipe renouvelée). Les copies de la liste sont effacées au prochain contact. */
+const rotateOffline: Handler = async (c) => {
+  const orgId = org(c, 'events');
+  const e = await eventById(c.params.id!);
+  if (!e || e.organizerId !== orgId) fail(404, 'Événement introuvable');
+  const next = { ...e!, offlineEpoch: (e!.offlineEpoch ?? 1) + 1 };
+  await saveEventRow(next);
+  await act(c, orgId, 'Clé du contrôle sans connexion changée', e!.title);
+  return { epoch: next.offlineEpoch };
 };
 
 /**
@@ -1528,6 +1514,7 @@ const checkinSync: Handler = async (c) => {
   const orgId = org(c, 'checkin');
   const u = c.user!;
   const raw = Array.isArray(c.body.scans) ? (c.body.scans as { code?: unknown; at?: unknown; eventId?: unknown; device?: unknown }[]) : [];
+  const epoch = Number(c.body.epoch);
   if (!raw.length || raw.length > 300) fail(422, 'Envoyez entre 1 et 300 entrées à la fois');
   await rateLimit(`checkin-sync:${u.id}`, 60, 60);
   const now = Date.now();
@@ -1536,12 +1523,15 @@ const checkinSync: Handler = async (c) => {
     .sort((a, b) => a.at - b.at);
   const agentName = ((u.data.name as string) ?? u.email).slice(0, 80);
   const results: { code: string; result: 'accepted' | 'duplicate' | 'unknown' | 'invalid' | 'inactive' | 'wrong_event'; firstAt?: string; firstBy?: string; reason?: string }[] = [];
+  const evs = new Map<string, EventItem | null>();
   for (const s of scans) {
-    const scan = await readScan(orgId, s.raw, true, u, s.at);
-    if ('reason' in scan) {
-      results.push({ code: s.raw.slice(0, 40), result: scan.reason === 'unknown' ? 'unknown' : 'invalid', reason: scan.reason });
-      continue;
-    }
+    const code = scanCode(s.raw);
+    if (!evs.has(s.eventId)) evs.set(s.eventId, s.eventId ? await eventById(s.eventId) : null);
+    const ev0 = evs.get(s.eventId);
+    // Le contrôle sans connexion doit être activé par l'organisateur, avec la clé en cours
+    if (!ev0 || ev0.organizerId !== orgId || ev0.offlineCheckin !== true) { results.push({ code, result: 'invalid', reason: 'offline_disabled' }); continue; }
+    if (epoch !== (ev0.offlineEpoch ?? 1)) { results.push({ code, result: 'invalid', reason: 'key_changed' }); continue; }
+    const scan = { code };
     const done = await one<{ data: IssuedTicket }>(
       `update tickets t set status = 'used', checked_in_at = to_timestamp($6::double precision / 1000.0),
          data = t.data || jsonb_build_object('status', 'used', 'checkedInAt', to_char(to_timestamp($6::double precision / 1000.0) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'checkedInBy', $4::text, 'checkedInByName', $5::text, 'checkedInOffline', true)
@@ -1562,7 +1552,7 @@ const checkinSync: Handler = async (c) => {
     } else results.push({ code: scan.code, result: 'inactive' });
   }
   await act(c, orgId, 'Entrées synchronisées', `${results.filter((r) => r.result === 'accepted').length}/${results.length}`);
-  return { results, accepted: results.filter((r) => r.result === 'accepted').length, duplicates: results.filter((r) => r.result === 'duplicate').length };
+  return { results, accepted: results.filter((r) => r.result === 'accepted').length, duplicates: results.filter((r) => r.result === 'duplicate').length, refused: results.filter((r) => r.result === 'invalid').length };
 };
 
 /**
@@ -1639,9 +1629,7 @@ const teamActivity: Handler = async (c) => {
 const checkinLookup: Handler = async (c) => {
   const orgId = org(c, 'checkin');
   const eventId = str(c.body.eventId, 60);
-  const scan = await readScan(orgId, str(c.body.code, 90), c.body.manual === true, c.user!);
-  if ('reason' in scan) return { ok: false, reason: scan.reason };
-  const code = scan.code;
+  const code = scanCode(str(c.body.code, 90));
   const t = (await docs<IssuedTicket>(
     `select t.data from tickets t join events e on e.id = t.event_id where e.organizer_id = $1 and t.code = $2`, [orgId, code]))[0];
   if (!t) return { ok: false, reason: 'unknown' };
@@ -2891,7 +2879,8 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ['PUT', '/org/profile', saveOrganizer],
   ['GET', '/org/attendees', attendees],
   ['POST', '/org/checkin/lookup', checkinLookup],
-  ['GET', '/org/checkin/keys', checkinKeys],
+  ['GET', '/org/checkin/offline', checkinOffline],
+  ['POST', '/org/events/:id/offline/rotate', rotateOffline],
   ['POST', '/org/checkin/sync', checkinSync],
   ['POST', '/org/checkin', checkin],
   ['GET', '/org/promos', listPromos],

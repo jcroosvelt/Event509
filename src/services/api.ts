@@ -1054,11 +1054,11 @@ export async function eventLive(eventId: string): Promise<LiveEntries | null> {
 
 export type TicketCheck =
   | { ok: true; attendee: Attendee }
-  | { ok: false; reason: 'unknown' | 'used' | 'wrong_event' | 'inactive' | 'static_qr' | 'bad_qr' | 'expired_qr'; attendee?: Attendee };
+  | { ok: false; reason: 'unknown' | 'used' | 'wrong_event' | 'inactive'; attendee?: Attendee };
 
 /** Recherche d'un billet à l'entrée, sans rien modifier : l'organisateur vérifie qui entre, puis valide. */
-export async function lookupTicket(code: string, eventId?: string, manual = false): Promise<TicketCheck> {
-  if (!DEMO) return http<TicketCheck>('/org/checkin/lookup', { method: 'POST', body: JSON.stringify({ code, eventId, manual }) });
+export async function lookupTicket(code: string, eventId?: string): Promise<TicketCheck> {
+  if (!DEMO) return http<TicketCheck>('/org/checkin/lookup', { method: 'POST', body: JSON.stringify({ code, eventId }) });
   await wait(120);
   const a = db.attendees.find((x) => x.code === code);
   if (!a) return { ok: false, reason: 'unknown' };
@@ -1068,8 +1068,8 @@ export async function lookupTicket(code: string, eventId?: string, manual = fals
 }
 
 /** Validation d'un billet à l'entrée : un billet ne peut être validé qu'une seule fois (contrôle atomique côté serveur). */
-export async function verifyTicket(code: string, eventId?: string, manual = false): Promise<TicketCheck> {
-  if (!DEMO) return http<TicketCheck>('/org/checkin', { method: 'POST', body: JSON.stringify({ code, eventId, manual }) });
+export async function verifyTicket(code: string, eventId?: string): Promise<TicketCheck> {
+  if (!DEMO) return http<TicketCheck>('/org/checkin', { method: 'POST', body: JSON.stringify({ code, eventId }) });
   await wait(150);
   const a = db.attendees.find((x) => x.code === code);
   if (!a) return { ok: false, reason: 'unknown' };
@@ -1519,9 +1519,11 @@ export interface InvitePreview { valid: boolean; reason?: string; inviter?: stri
 export const peekInvite = (token: string) => http<InvitePreview>(`/invites/${encodeURIComponent(token)}`);
 export const acceptInvite = (token: string) => http<{ ticketId: string; code: string; eventSlug: string; orderLink: string }>(`/invites/${encodeURIComponent(token)}/accept`, { method: 'POST', body: '{}' });
 
-/** Clé de contrôle de l'événement (QR dynamique) : remise au personnel de contrôle pour vérifier les QR sans connexion. */
-export const getCheckinKey = (eventId: string) => http<{ dynamic: boolean; key: string | null; serverTime: string }>(`/org/checkin/keys?eventId=${encodeURIComponent(eventId)}`);
+/** Contrôle sans connexion : option de l'événement, clé en cours (rotation) et limite de conservation de la copie locale. */
+export const getOfflineInfo = (eventId: string) => http<{ enabled: boolean; epoch: number; expiresAt: string }>(`/org/checkin/offline?eventId=${encodeURIComponent(eventId)}`);
+/** Rotation : change la clé ; les téléphones de l'équipe effacent leur copie de la liste au prochain contact. */
+export const rotateOfflineKey = (eventId: string) => http<{ epoch: number }>(`/org/events/${encodeURIComponent(eventId)}/offline/rotate`, { method: 'POST', body: '{}' });
 export interface SyncResult { code: string; result: 'accepted' | 'duplicate' | 'unknown' | 'invalid' | 'inactive' | 'wrong_event'; firstAt?: string; firstBy?: string; reason?: string }
 /** Envoi des entrées validées hors ligne : chaque scan est rejoué à l'heure où il a eu lieu ; les doublons sont signalés. */
-export const syncScans = (scans: { code: string; at: string; eventId: string }[]) =>
-  http<{ results: SyncResult[]; accepted: number; duplicates: number }>('/org/checkin/sync', { method: 'POST', body: JSON.stringify({ scans }) });
+export const syncScans = (scans: { code: string; at: string; eventId: string }[], epoch: number) =>
+  http<{ results: SyncResult[]; accepted: number; duplicates: number; refused: number }>('/org/checkin/sync', { method: 'POST', body: JSON.stringify({ scans, epoch }) });
