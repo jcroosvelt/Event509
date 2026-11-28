@@ -79,8 +79,8 @@ export const markStorySeen = (id: string) => http<null>(`/stories/${encodeURICom
 export interface Loyalty { gift: { available: boolean; maxHTG: number; nextAt: string | null }; needed: number; count: number; active: boolean; until: string | null; daysLeft: number | null; remaining: number }
 export const getLoyalty = () => http<Loyalty>('/me/loyalty');
 
-/** Parrainage : code personnel ; à la première entrée réelle du filleul, 1 événement bonus (badge Fidèle) pour les deux. */
-export interface ReferralState { code: string; invited: number; rewarded: number; referredBy: boolean }
+/** Parrainage : lien personnel ; 3 invités qui ont payé = 1 000 HTG de crédit, 10 = 5 000 HTG au total. */
+export interface ReferralState { code: string; invited: number; paid: number; referredBy: boolean; credit: number; tiers: { n: number; total: number }[]; minHTG: number }
 export const getReferral = () => http<ReferralState>('/me/referral');
 export const claimReferral = (code: string) => http<ReferralState>('/me/referral/claim', { method: 'POST', body: JSON.stringify({ code }) });
 
@@ -101,3 +101,4 @@ export const reviewFraud = (id: string) => http<null>(`/admin/fraud/${encodeURIC
 export const getEventStories = (eventId: string) => http<{ groups: StoryGroup[] }>(`/events/${encodeURIComponent(eventId)}/stories`).then((d) => d.groups);
 /** Billet offert du badge Fidèle (payé par EVENT509) : un par période de 3 mois, jusqu'à 2 500 HTG. */
 export const claimLoyaltyGift = (eventId: string, ticketTypeId: string) => http<{ orderId: string; ticketId: string; link: string }>('/me/loyalty/gift', { method: 'POST', body: JSON.stringify({ eventId, ticketTypeId }) });
+export const getCredit = () => http<{ balance: number }>('/me/credit').then((d) => d.balance);

@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { all, one, tx } from './db.js';
+import { all, one } from './db.js';
 import { newId } from './auth.js';
 import { notifyUsers } from './push.js';
+import { USD_TO_HTG } from './fees.js';
 
 /**
  * Badge de fidélité « Fidèle » : 5 événements différents où la personne est réellement entrée (billet scanné) sur les 12 derniers mois.
@@ -84,12 +85,65 @@ export async function referralCodeOf(userId: string): Promise<string> {
   throw new Error('code de parrainage');
 }
 
-export interface ReferralState { code: string; invited: number; rewarded: number; referredBy: boolean }
+/**
+ * Crédit de parrainage (payé par EVENT509, utilisable sur les billets de la plateforme) :
+ *  - 3 invités qui ont payé : 1 000 HTG ; 10 invités qui ont payé : 5 000 HTG au total (4 000 de plus).
+ *  - Un invité « a payé » : il a une commande payée d'au moins 500 HTG (jamais un événement gratuit, ni un billet offert, ni une commande réglée
+ *    avec du crédit), vieille d'au moins 3 jours et non remboursée.
+ */
+export const REF_TIERS = [{ n: 3, total: 1000 }, { n: 10, total: 5000 }] as const;
+export const REF_MIN_HTG = 500;
+export const REF_HOLD_DAYS = 3;
+
+/** Nombre d'invités qui ont réellement payé. */
+export async function qualifiedInvitees(userId: string): Promise<number> {
+  const r = await one<{ n: string }>(
+    `select count(*) as n from referrals r where r.referrer_id = $1 and exists (
+       select 1 from orders o where o.user_id = r.referred_id and o.status in ('paid', 'partially_refunded')
+         and o.created_at < now() - interval '${REF_HOLD_DAYS} days' and coalesce(o.data->>'loyaltyGift', '') <> 'true'
+         and (case when o.data->>'currency' = 'USD' then (o.data->>'total')::numeric * ${USD_TO_HTG} else (o.data->>'total')::numeric end) >= ${REF_MIN_HTG})`, [userId]);
+  return Number(r?.n ?? 0);
+}
+
+export async function creditBalance(userId: string, q?: { query: (sql: string, p: unknown[]) => Promise<{ rows: { n: string | null }[] }> }): Promise<number> {
+  const sql = `select (coalesce((select sum(amount_htg) from referral_credits where user_id = $1), 0) - coalesce((select sum(amount_htg) from credit_uses where user_id = $1), 0))::text as n`;
+  if (q) return Math.max(0, Number((await q.query(sql, [userId])).rows[0]?.n ?? 0));
+  return Math.max(0, Number((await one<{ n: string }>(sql, [userId]))?.n ?? 0));
+}
+
+/** Accorde les paliers atteints (une seule fois chacun) et prévient le parrain. */
+export async function syncReferralCredits(userId: string): Promise<number> {
+  const q = await qualifiedInvitees(userId);
+  let prev = 0;
+  let granted = 0;
+  for (const t of REF_TIERS) {
+    if (q >= t.n) {
+      const row = await one<{ id: string }>(`insert into referral_credits (id, user_id, milestone, amount_htg) values ($1,$2,$3,$4) on conflict (user_id, milestone) do nothing returning id`, [newId('rc'), userId, t.n, t.total - prev]);
+      if (row) {
+        granted += t.total - prev;
+        await notifyUsers([userId], { title: 'Crédit de parrainage reçu', body: `+${t.total - prev} HTG pour vos billets : ${t.n} invités ont payé.`, url: '/compte', channel: 'updates' }).catch(() => 0);
+      }
+    }
+    prev = t.total;
+  }
+  return granted;
+}
+
+/** Tous les parrains qui ont des invités (tâche quotidienne : un palier peut être atteint sans que le parrain ouvre l'application). */
+export async function syncAllReferralCredits(): Promise<number> {
+  const rows = await all<{ referrer_id: string }>(`select referrer_id from referrals group by referrer_id having count(*) >= ${REF_TIERS[0].n} limit 2000`);
+  let n = 0;
+  for (const r of rows) n += await syncReferralCredits(r.referrer_id).catch(() => 0);
+  return n;
+}
+
+export interface ReferralState { code: string; invited: number; paid: number; referredBy: boolean; credit: number; tiers: { n: number; total: number }[]; minHTG: number }
 export async function referralOf(userId: string): Promise<ReferralState> {
   const code = await referralCodeOf(userId);
-  const s = await one<{ invited: string; rewarded: string }>(`select count(*) as invited, count(*) filter (where rewarded_at is not null) as rewarded from referrals where referrer_id = $1`, [userId]);
+  await syncReferralCredits(userId);
+  const s = await one<{ invited: string }>(`select count(*) as invited from referrals where referrer_id = $1`, [userId]);
   const by = await one(`select 1 from referrals where referred_id = $1`, [userId]);
-  return { code, invited: Number(s?.invited ?? 0), rewarded: Number(s?.rewarded ?? 0), referredBy: !!by };
+  return { code, invited: Number(s?.invited ?? 0), paid: await qualifiedInvitees(userId), referredBy: !!by, credit: await creditBalance(userId), tiers: REF_TIERS.map((t) => ({ ...t })), minHTG: REF_MIN_HTG };
 }
 
 /** Un compte récent, sans billet utilisé, rattache son parrain (une seule fois, jamais soi-même). Retourne un message d'erreur ou null. */
@@ -105,22 +159,4 @@ export async function claimReferral(userId: string, codeRaw: string): Promise<st
   if (used) return 'Le parrainage est réservé aux personnes qui ne sont pas encore venues à un événement';
   await one(`insert into referrals (referred_id, referrer_id, code) values ($1,$2,$3) on conflict do nothing`, [userId, owner.user_id, code]);
   return null;
-}
-
-/**
- * À la première entrée réelle d'une personne parrainée (billet scanné), le parrain et le filleul gagnent chacun 1 événement bonus pour le badge Fidèle.
- * Récompense non monétaire : elle ne peut pas être obtenue avec de faux comptes sans vraie présence à un événement.
- */
-export async function rewardReferralForOrder(orderId: string): Promise<boolean> {
-  const r = await one<{ referred_id: string; referrer_id: string }>(
-    `select r.referred_id, r.referrer_id from referrals r join orders o on o.user_id = r.referred_id where o.id = $1 and r.rewarded_at is null`, [orderId]);
-  if (!r) return false;
-  const done = await tx(async (q) => {
-    const upd = await q.query(`update referrals set rewarded_at = now() where referred_id = $1 and rewarded_at is null returning referred_id`, [r.referred_id]);
-    if (!upd.rowCount) return false;
-    for (const uid of [r.referrer_id, r.referred_id]) await q.query(`insert into referral_bonus (id, user_id, referral_id) values ($1,$2,$3)`, [newId('rb'), uid, r.referred_id]);
-    return true;
-  });
-  if (done) await notifyUsers([r.referrer_id, r.referred_id], { title: 'Parrainage récompensé', body: 'Un événement bonus est ajouté à votre badge Fidèle.', url: '/compte', channel: 'updates' }).catch(() => 0);
-  return done;
 }

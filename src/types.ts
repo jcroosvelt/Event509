@@ -169,6 +169,8 @@ export interface IssuedTicket {
 
 export interface Order {
   id: string;
+  /** Crédit de parrainage utilisé (HTG), payé par EVENT509. */
+  creditUsed?: number;
   eventId: string;
   createdAt: string;
   items: { ticketTypeId: string; qty: number; unitPrice: number; seats?: string[] }[];

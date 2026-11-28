@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Building2, CalendarDays, CreditCard, Gift, Lock, Mail, Smartphone, Tag, Wallet, X } from 'lucide-react';
+import { getCredit } from '@/services/community';
 import { createOrder, currentFeeSettings, feeRateFor, getEvent, seatMapOf, takenSeats, validatePromo, DEMO } from '@/services/api';
 import { computeFees } from '@/lib/fees';
 import { ambassadors, organizers } from '@/data/mock';
@@ -59,6 +60,10 @@ export default function Checkout() {
   const [promo, setPromo] = useState<PromoCode | null>(null);
   const [promoErr, setPromoErr] = useState('');
   const [optIn, setOptIn] = useState(false);
+  // Crédit de parrainage (payé par EVENT509)
+  const [credit, setCredit] = useState(0);
+  const [useCredit, setUseCredit] = useState(true);
+  useEffect(() => { if (!DEMO && app.user) getCredit().then(setCredit).catch(() => {}); }, [app.user]);
   const [checking, setChecking] = useState(false);
   const [paying, setPaying] = useState(false);
   const [seatErr, setSeatErr] = useState('');
@@ -104,7 +109,9 @@ export default function Checkout() {
   const paidTickets = lines.filter((l) => l.tt.price > 0).reduce((a, l) => a + l.qty, 0);
   const fb = computeFees(currentFeeSettings(), subtotal - discount, paidTickets, currency, feeRateFor(ev.organizerId));
   const fees = fb.buyerFee;
-  const total = fb.total;
+  // Crédit de parrainage (payé par EVENT509) : réduit ce qu'il reste à payer ; le serveur recalcule et décide
+  const creditCur = useCredit && credit > 0 && !isFree ? Math.min(fb.total, convert(credit, 'HTG', currency)) : 0;
+  const total = Math.max(0, Math.round((fb.total - creditCur) * 100) / 100);
   const fmt = (v: number) => moneyRaw(v, currency, lang);
   const referrer = app.referral ? ambassadors.find((a) => a.code === app.referral!.code) : undefined;
 
@@ -146,6 +153,7 @@ export default function Checkout() {
         referral: app.referral?.code,
         src: trackingCode(),
         marketingOptIn: optIn || undefined,
+        useCredit: creditCur > 0 || undefined,
       });
       if (payUrl) {
         // Paiement en ligne : on garde la clé de la commande pour la retrouver au retour, puis on ouvre la page sécurisée.
@@ -366,10 +374,15 @@ export default function Checkout() {
               </p>
             )}
 
+            {credit > 0 && !isFree && (
+              <div className="mb-4"><Toggle checked={useCredit} onChange={setUseCredit} label={t('Utiliser mon crédit de parrainage ({n} HTG)', { n: credit })} /></div>
+            )}
+
             <dl className="space-y-2 text-sm">
               <div className="flex justify-between"><dt className="text-ink-soft">{t('Sous-total')}</dt><dd>{fmt(subtotal)}</dd></div>
               {discount > 0 && <div className="flex justify-between text-emerald-700"><dt>{t('Réduction')}</dt><dd>−{fmt(discount)}</dd></div>}
               {!isFree && fees > 0 && <div className="flex justify-between"><dt className="text-ink-soft">{t('Frais de service')}</dt><dd>{fmt(fees)}</dd></div>}
+              {creditCur > 0 && <div className="flex justify-between text-emerald-700"><dt>{t('Crédit de parrainage')}</dt><dd>−{fmt(creditCur)}</dd></div>}
               <div className="flex items-baseline justify-between border-t border-line pt-3">
                 <dt className="font-bold">{t('Total')}</dt>
                 <dd className="text-2xl font-extrabold">{isFree ? t('Gratuit') : fmt(total)}</dd>

@@ -2511,9 +2511,6 @@
   "Marquer comme vérifié": "Mark as reviewed",
   "Rejoins-moi sur EVENT509 : billets et événements en Haïti.": "Join me on EVENT509: tickets and events in Haiti.",
   "Parrainez un ami": "Refer a friend",
-  "Quand votre ami entre à son premier événement (billet scanné), vous gagnez tous les deux 1 événement bonus pour le badge Fidèle.": "When your friend enters their first event (ticket scanned), you both get 1 bonus event toward the Loyal badge.",
-  "Votre code": "Your code",
-  "{a} invité(s), {b} récompensé(s)": "{a} invited, {b} rewarded",
   "Envoyer mon lien": "Send my link",
   "Infos pratiques": "Practical info",
   "{n} jour(s)": "{n} day(s)",
@@ -2554,5 +2551,9 @@
   "Votre prochain billet offert : {date}": "Your next gifted ticket: {date}",
   "Billets jusqu’à {n} HTG, sans place numérotée. EVENT509 paie la place à l’organisateur.": "Tickets up to {n} HTG, no assigned seats. EVENT509 pays the organizer for the seat.",
   "Billet offert ajouté à vos billets": "Gifted ticket added to your tickets",
-  "Événement de votre story": "Your story’s event"
+  "Événement de votre story": "Your story’s event",
+  "Envoyez votre lien : il ouvre l’application si votre ami l’a déjà, sinon le site. Quand 3 amis ont payé un billet, vous recevez 1 000 HTG de crédit ; à 10 amis, 5 000 HTG au total. Les événements gratuits ne comptent pas.": "Send your link: it opens the app if your friend already has it, otherwise the site. When 3 friends have paid for a ticket you get 1,000 HTG credit; at 10 friends, 5,000 HTG in total. Free events don’t count.",
+  "{a} invité(s), dont {b} ont payé · Crédit disponible : {c} HTG": "{a} invited, {b} paid · Credit available: {c} HTG",
+  "Crédit de parrainage": "Referral credit",
+  "Utiliser mon crédit de parrainage ({n} HTG)": "Use my referral credit ({n} HTG)"
 }

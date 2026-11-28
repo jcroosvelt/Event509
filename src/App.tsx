@@ -6,7 +6,7 @@ import { A, O, adminSections, buyerSections, organizerSections } from '@/lib/spa
 import { hasOrganizerAccess } from '@/lib/permissions';
 import { AppInstallPopup, AppUpdateBanner } from '@/components/AppInstall';
 import { RequireAuth, SessionWatcher } from '@/components/guards';
-import { ReferralCatcher } from '@/components/ReferralCard';
+import { ReferralCatcher, ReferralLanding } from '@/components/ReferralCard';
 import { IosInstallPopup } from '@/components/IosInstall';
 import PublicLayout from '@/layouts/PublicLayout';
 import DashboardLayout from '@/layouts/DashboardLayout';
@@ -129,6 +129,7 @@ export default function App() {
         <Routes>
           {/* Widget intégrable : sans en-tête ni menu du site */}
           <Route path="widget/:slug" element={<Widget />} />
+          <Route path="/p/:code" element={<ReferralLanding />} />
           <Route element={<PublicLayout />}>
             <Route index element={<HomePage />} />
             <Route path="explorer" element={<Explore />} />

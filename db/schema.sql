@@ -997,3 +997,22 @@ create table if not exists loyalty_gifts (
   created_at timestamptz not null default now()
 );
 create index if not exists loyalty_gifts_user on loyalty_gifts(user_id, created_at desc);
+
+-- Crédit de parrainage : gagné quand des invités ont payé (3 invités : 1 000 HTG ; 10 invités : 5 000 HTG au total), dépensé sur les billets, payé par EVENT509
+create table if not exists referral_credits (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  milestone integer not null,
+  amount_htg integer not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, milestone)
+);
+create table if not exists credit_uses (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  order_id text not null,
+  amount_htg integer not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists credit_uses_user on credit_uses(user_id);
+create index if not exists credit_uses_order on credit_uses(order_id);

@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
+import { Navigate, useParams } from 'react-router-dom';
 import { Gift, Share2 } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { claimReferral, communityAvailable, getReferral, type ReferralState } from '@/services/community';
 import { Button, Card } from '@/components/ui';
 
 const KEY = 'e509.parrain';
+
+/** Lien de parrainage /p/CODE : garde le code, puis ouvre le site (l'application s'ouvre d'elle-même à la place si elle est installée). */
+export function ReferralLanding() {
+  const { code = '' } = useParams();
+  try { if (/^[A-Za-z0-9]{4,12}$/.test(code)) localStorage.setItem(KEY, code.toUpperCase()); } catch { /* stockage indisponible */ }
+  return <Navigate to="/" replace />;
+}
 
 /** Garde le code de parrainage du lien (?parrain=CODE) et le rattache au compte dès qu'il est connecté (une seule fois). */
 export function ReferralCatcher() {
@@ -32,7 +40,7 @@ export function ReferralCard() {
   const [s, setS] = useState<ReferralState | null>(null);
   useEffect(() => { if (communityAvailable && user) getReferral().then(setS).catch(() => {}); }, [user]);
   if (!s) return null;
-  const link = `${window.location.origin}/?parrain=${s.code}`;
+  const link = `${window.location.origin}/p/${s.code}`;
   const share = async () => {
     const text = t('Rejoins-moi sur EVENT509 : billets et événements en Haïti.');
     if (typeof navigator.share === 'function') { try { await navigator.share({ title: 'EVENT509', text, url: link }); return; } catch { /* annulé : on copie */ } }
@@ -44,8 +52,8 @@ export function ReferralCard() {
         <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-ink"><Gift className="h-6 w-6" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="font-extrabold">{t('Parrainez un ami')}</h2>
-          <p className="text-sm text-ink-soft">{t('Quand votre ami entre à son premier événement (billet scanné), vous gagnez tous les deux 1 événement bonus pour le badge Fidèle.')}</p>
-          <p className="mt-2 text-sm">{t('Votre code')} : <b className="font-mono tracking-wider">{s.code}</b> · {t('{a} invité(s), {b} récompensé(s)', { a: s.invited, b: s.rewarded })}</p>
+          <p className="text-sm text-ink-soft">{t('Envoyez votre lien : il ouvre l’application si votre ami l’a déjà, sinon le site. Quand 3 amis ont payé un billet, vous recevez 1 000 HTG de crédit ; à 10 amis, 5 000 HTG au total. Les événements gratuits ne comptent pas.')}</p>
+          <p className="mt-2 text-sm font-semibold">{t('{a} invité(s), dont {b} ont payé · Crédit disponible : {c} HTG', { a: s.invited, b: s.paid, c: s.credit })}</p>
           <Button className="mt-3" variant="outline" onClick={() => void share()}><Share2 className="h-4 w-4" aria-hidden /> {t('Envoyer mon lien')}</Button>
         </div>
       </div>

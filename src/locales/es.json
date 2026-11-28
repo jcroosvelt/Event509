@@ -2511,9 +2511,6 @@
   "Marquer comme vérifié": "Marcar como revisado",
   "Rejoins-moi sur EVENT509 : billets et événements en Haïti.": "Únete a mí en EVENT509: boletos y eventos en Haití.",
   "Parrainez un ami": "Invita a un amigo",
-  "Quand votre ami entre à son premier événement (billet scanné), vous gagnez tous les deux 1 événement bonus pour le badge Fidèle.": "Cuando tu amigo entre a su primer evento (boleto escaneado), ambos ganan 1 evento extra para la insignia Fiel.",
-  "Votre code": "Tu código",
-  "{a} invité(s), {b} récompensé(s)": "{a} invitado(s), {b} recompensado(s)",
   "Envoyer mon lien": "Enviar mi enlace",
   "Infos pratiques": "Información práctica",
   "{n} jour(s)": "{n} día(s)",
@@ -2554,5 +2551,9 @@
   "Votre prochain billet offert : {date}": "Tu próximo boleto regalado: {date}",
   "Billets jusqu’à {n} HTG, sans place numérotée. EVENT509 paie la place à l’organisateur.": "Boletos de hasta {n} HTG, sin asientos numerados. EVENT509 paga el lugar al organizador.",
   "Billet offert ajouté à vos billets": "Boleto regalado añadido a tus boletos",
-  "Événement de votre story": "Evento de tu historia"
+  "Événement de votre story": "Evento de tu historia",
+  "Envoyez votre lien : il ouvre l’application si votre ami l’a déjà, sinon le site. Quand 3 amis ont payé un billet, vous recevez 1 000 HTG de crédit ; à 10 amis, 5 000 HTG au total. Les événements gratuits ne comptent pas.": "Envía tu enlace: abre la aplicación si tu amigo ya la tiene, si no el sitio. Cuando 3 amigos hayan pagado un boleto recibes 1000 HTG de crédito; con 10 amigos, 5000 HTG en total. Los eventos gratuitos no cuentan.",
+  "{a} invité(s), dont {b} ont payé · Crédit disponible : {c} HTG": "{a} invitado(s), {b} pagaron · Crédito disponible: {c} HTG",
+  "Crédit de parrainage": "Crédito de referido",
+  "Utiliser mon crédit de parrainage ({n} HTG)": "Usar mi crédito de referido ({n} HTG)"
 }

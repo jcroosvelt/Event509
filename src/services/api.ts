@@ -469,6 +469,8 @@ export async function deleteEvent(id: string) {
 
 export interface CheckoutInput {
   eventId: string;
+  /** Utiliser le crédit de parrainage (payé par EVENT509). */
+  useCredit?: boolean;
   items: { ticketTypeId: string; qty: number; seats?: string[] }[];
   promo?: PromoCode | null;
   method: PaymentMethod;
@@ -520,7 +522,7 @@ export async function createOrder(input: CheckoutInput): Promise<OrderResult> {
   if (!DEMO)
     return http('/orders', {
       method: 'POST',
-      body: JSON.stringify({ eventId: input.eventId, items: input.items, promoCode: input.promo?.code, method: input.method, currency: input.currency, buyer: input.buyer, sessionLabel: input.sessionLabel, referral: input.referral, lang: input.lang, src: input.src, marketingOptIn: input.marketingOptIn }),
+      body: JSON.stringify({ eventId: input.eventId, items: input.items, promoCode: input.promo?.code, method: input.method, currency: input.currency, buyer: input.buyer, sessionLabel: input.sessionLabel, referral: input.referral, lang: input.lang, src: input.src, marketingOptIn: input.marketingOptIn, useCredit: input.useCredit }),
     });
   await wait(1200); // simulation passerelle de paiement
   const ev = db.events.find((e) => e.id === input.eventId)!;

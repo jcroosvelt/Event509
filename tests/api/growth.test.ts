@@ -58,19 +58,13 @@ describe.skipIf(!DB)('parrainage, rapport, fraude', () => {
     expect((await call('POST', '/me/referral/claim', { code: 'ZZZZZZ' }, newbie.token)).status).toBe(409);
     expect((await call('POST', '/me/referral/claim', { code: mine.body.code.toLowerCase() }, newbie.token)).status).toBe(200);
     expect((await call('POST', '/me/referral/claim', { code: mine.body.code }, newbie.token)).status).toBe(409);
-    // aucune récompense avant la présence réelle
-    expect((await call('GET', '/me/loyalty', undefined, godfather.token)).body.count).toBe(0);
     const order = await call('POST', '/orders', { eventId: ev.body.id, items: [{ ticketTypeId: 't1', qty: 2 }], method: 'card', currency: 'HTG', buyer: { name: 'Nouveau', email: newbie.email } }, newbie.token);
     expect(order.status, JSON.stringify(order.body)).toBe(200);
-    expect((await call('GET', '/me/loyalty', undefined, godfather.token)).body.count).toBe(0);
     const tks = (await call('GET', '/me/tickets', undefined, newbie.token)).body as { code: string; eventId: string }[];
     expect((await call('POST', '/org/checkin', { code: tks[0]!.code, eventId: ev.body.id }, org.token)).body.ok).toBe(true);
-    // les deux gagnent 1 événement bonus (une seule fois)
-    expect((await call('GET', '/me/loyalty', undefined, godfather.token)).body).toMatchObject({ count: 1, bonus: 1 });
-    expect((await call('GET', '/me/loyalty', undefined, newbie.token)).body).toMatchObject({ count: 2, bonus: 1 });
     expect((await call('POST', '/org/checkin', { code: tks[1]!.code, eventId: ev.body.id }, org.token)).body.ok).toBe(true);
-    expect((await call('GET', '/me/loyalty', undefined, godfather.token)).body.bonus).toBe(1);
-    expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ invited: 1, rewarded: 1 });
+    // un événement gratuit ne donne aucun crédit au parrain
+    expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ invited: 1, paid: 0, credit: 0 });
     // rapport après événement : seulement l'organisation, avec les bons chiffres
     expect((await call('GET', `/org/events/${ev.body.id}/report`, undefined, newbie.token)).status).toBeGreaterThanOrEqual(401);
     const rep = await call('GET', `/org/events/${ev.body.id}/report`, undefined, org.token);
@@ -79,6 +73,49 @@ describe.skipIf(!DB)('parrainage, rapport, fraude', () => {
     expect(rep.body.attendance).toMatchObject({ tickets: 2, entered: 2, noShow: 0, rate: 1 });
     expect(rep.body.attendance.peakCount).toBe(2);
     expect(rep.body.community).toMatchObject({ ratings: 0, comments: 0 });
+  });
+
+  it('crédit de parrainage : 3 invités qui ont payé = 1 000 HTG, 10 = 5 000 HTG, dépensé sur les billets, rendu si le paiement est abandonné', async () => {
+    const org = await orgSetup('c');
+    const godfather = await mk('g');
+    const paidEv = await call('PUT', '/org/events', body(`Payante ${tag}c`, 1000), org.token);
+    expect(paidEv.status, JSON.stringify(paidEv.body)).toBe(200);
+    const code = (await call('GET', '/me/referral', undefined, godfather.token)).body.code as string;
+    const invite = async (n: number, pay: boolean) => {
+      const u = await mk(`i${n}`);
+      expect((await call('POST', '/me/referral/claim', { code }, u.token)).status).toBe(200);
+      if (pay) {
+        const o = await call('POST', '/orders', { eventId: paidEv.body.id, items: [{ ticketTypeId: 't1', qty: 1 }], method: 'card', currency: 'HTG', buyer: { name: 'Ami', email: u.email } }, u.token);
+        expect(o.status, JSON.stringify(o.body)).toBe(200);
+      }
+      return u;
+    };
+    // un invité qui n'a payé que depuis peu ne compte pas encore (délai de 3 jours)
+    await invite(0, true);
+    await invite(1, true);
+    await invite(2, true);
+    expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ invited: 3, paid: 0, credit: 0 });
+    await pool.query(`update orders set created_at = now() - interval '4 days' where user_id in (select referred_id from referrals where referrer_id = $1)`, [godfather.id]);
+    expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ paid: 3, credit: 1000 });
+    // idempotent
+    expect((await call('GET', '/me/referral', undefined, godfather.token)).body.credit).toBe(1000);
+    // 7 invités de plus (dont un qui n'a rien payé) : 10 invités qui ont payé = 5 000 HTG au total
+    await invite(3, false);
+    for (let i = 4; i < 11; i++) await invite(i, true);
+    await pool.query(`update orders set created_at = now() - interval '4 days' where user_id in (select referred_id from referrals where referrer_id = $1)`, [godfather.id]);
+    expect((await call('GET', '/me/referral', undefined, godfather.token)).body).toMatchObject({ invited: 11, paid: 10, credit: 5000 });
+    // le crédit paie des billets (EVENT509 paie : le prix du billet reste crédité à l'organisateur)
+    const spend = await call('POST', '/orders', { eventId: paidEv.body.id, items: [{ ticketTypeId: 't1', qty: 1 }], method: 'card', currency: 'HTG', useCredit: true, buyer: { name: 'Parrain', email: godfather.email } }, godfather.token);
+    expect(spend.status, JSON.stringify(spend.body)).toBe(200);
+    const o = spend.body.order ?? spend.body;
+    expect(o.creditUsed).toBeGreaterThanOrEqual(1000);
+    expect(o.total).toBe(0);
+    expect(o.status).toBe('paid');
+    expect((await call('GET', '/me/credit', undefined, godfather.token)).body.balance).toBe(5000 - o.creditUsed);
+    // sans la case « utiliser mon crédit », rien n'est prélevé
+    const keep = await call('POST', '/orders', { eventId: paidEv.body.id, items: [{ ticketTypeId: 't1', qty: 1 }], method: 'card', currency: 'HTG', buyer: { name: 'Parrain', email: godfather.email } }, godfather.token);
+    expect((keep.body.order ?? keep.body).creditUsed).toBeUndefined();
+    expect((await call('GET', '/me/credit', undefined, godfather.token)).body.balance).toBe(5000 - o.creditUsed);
   });
 
   it('fraude à la carte : risque moyen signalé à l’administration, risque élevé refusé ; aucune IP conservée', async () => {

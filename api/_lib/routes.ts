@@ -28,7 +28,7 @@ import { mediaRoutes, sweepMedia } from './media.js';
 import { postRoutes, sweepStories } from './posts.js';
 import { LOYAL_GIFT_MAX_HTG } from './loyalty.js';
 import { assessOrder, ipHashOf, recordSignal } from './fraud.js';
-import { claimReferral, loyaltyEnding, loyaltyOf, referralOf, rewardReferralForOrder } from './loyalty.js';
+import { claimReferral, creditBalance, loyaltyEnding, loyaltyOf, referralOf, syncAllReferralCredits } from './loyalty.js';
 import { communityRoutes, notifyWaitlist, sweepWaitlists } from './community.js';
 import { devApiRoutes, fireWebhooks } from './devapi.js';
 import { appReleaseRoutes } from './apprelease.js';
@@ -647,7 +647,7 @@ const createOrder: Handler = async (c) => {
   // Limite de débit : 30 commandes par heure et par connexion (retenue de stock, abus)
   if (c.ip) await rateLimit(`order:${c.ip}`, 30, 60);
   const b = c.body as {
-    eventId: string; items: { ticketTypeId: string; qty: number; seats?: string[] }[]; promoCode?: string;
+    eventId: string; items: { ticketTypeId: string; qty: number; seats?: string[] }[]; promoCode?: string; useCredit?: boolean;
     method: Order['method']; currency: Currency; buyer: { name: string; email: string; phone?: string };
     sessionLabel?: string; referral?: string; lang?: string; src?: string; marketingOptIn?: boolean;
   };
@@ -718,21 +718,34 @@ const createOrder: Handler = async (c) => {
       const paidTickets = lines.filter((l) => l.tt.price > 0).reduce((a, l) => a + l.qty, 0);
       const fb = computeFees(await feeSettings(q), subtotal - discount, paidTickets, cur);
 
+      // Crédit de parrainage (payé par EVENT509) : réduit ce qu'il reste à payer ; l'organisateur est crédité comme pour une vente
+      let payTotal = fb.total;
+      let creditHTG = 0;
+      if (b.useCredit === true && me && fb.total > 0) {
+        const balance = await creditBalance(me.id, q);
+        const wantHTG = Math.round(cur === 'USD' ? fb.total * USD_TO_HTG : fb.total);
+        creditHTG = Math.min(balance, wantHTG);
+        if (creditHTG > 0) payTotal = Math.max(0, roundCur(fb.total - (cur === 'USD' ? creditHTG / USD_TO_HTG : creditHTG), cur));
+        // Le crédit ne couvre pas les arrondis : si presque tout est couvert, le reste est offert aussi
+        if (payTotal > 0 && payTotal < 1 && cur === 'HTG') payTotal = 0;
+      }
       const order: Order = {
         id: newId('o'), eventId: ev!.id, createdAt: now.toISOString(),
         items: lines.map((l) => ({ ticketTypeId: l.tt.id, qty: l.qty, unitPrice: l.tt.price, seats: l.seats })),
-        subtotal, discount, fees: fb.fee, total: fb.total, currency: cur,
-        ...(display !== cur ? { displayCurrency: display, displayTotal: roundCur(convert(fb.total, cur, display), display) } : {}),
+        subtotal, discount, fees: fb.fee, total: payTotal, currency: cur,
+        ...(creditHTG > 0 ? { creditUsed: creditHTG } : {}),
+        ...(display !== cur ? { displayCurrency: display, displayTotal: roundCur(convert(payTotal, cur, display), display) } : {}),
         // Le virement attend la réception des fonds ; les autres moyens seront confirmés par la passerelle de paiement
         method: subtotal === 0 ? 'card' : b.method,
         // Une commande n'est « payée » que si rien n'est à payer, ou (démonstration et développement seulement) sans passerelle.
         // Virement et paiement en ligne (MonCash, NatCash, KashPaw, carte) : en attente jusqu'à la confirmation du paiement.
-        status: orderStatus(b.method, subtotal, fb.total),
+        status: orderStatus(b.method, subtotal, payTotal),
         buyerName: buyer.name, buyerEmail: buyer.email, buyerPhone: buyer.phone,
         promoCode: promo?.code, referral: str(b.referral, 40) || undefined, sessionLabel: str(b.sessionLabel, 80) || undefined,
         // Lien de suivi : gardé seulement s'il existe et appartient à l'organisateur de l'événement
         src: srcCode || undefined, marketingOptIn: b.marketingOptIn === true ? true : undefined,
       };
+      if (creditHTG > 0) await q.query(`insert into credit_uses (id, user_id, order_id, amount_htg) values ($1,$2,$3,$4)`, [newId('cu'), me!.id, order.id, creditHTG]);
       // Détection de fraude à la carte : un risque élevé est refusé, un risque moyen passe et l'administration est prévenue
       if (process.env.FRAUD_DISABLED !== '1' && me && order.total > 0 && (ONLINE_METHODS as readonly string[]).includes(b.method)) {
         const ipHash = ipHashOf(c.ip);
@@ -1530,7 +1543,6 @@ const checkin: Handler = async (c) => {
   const ev = async (id: string) => (await eventById(id)) ?? undefined;
   if (done) {
     await act(c, orgId, 'Entrée validée', done.data.code);
-    await safely(() => rewardReferralForOrder(done.data.orderId));
     await fireWebhooks(orgId, 'ticket.checked_in', { ticketId: done.data.id, eventId: done.data.eventId, checkedInAt: done.data.checkedInAt });
     return { ok: true, attendee: toAttendee(done.data, await ev(done.data.eventId)) };
   }
@@ -1601,8 +1613,7 @@ const checkinSync: Handler = async (c) => {
        returning t.data`, [orgId, scan.code, s.eventId, u.id, agentName, s.at]);
     if (done) {
       await fireWebhooks(orgId, 'ticket.checked_in', { ticketId: done.data.id, eventId: done.data.eventId, checkedInAt: done.data.checkedInAt });
-      await safely(() => rewardReferralForOrder(done.data.orderId));
-      results.push({ code: scan.code, result: 'accepted' });
+        results.push({ code: scan.code, result: 'accepted' });
       continue;
     }
     const t = (await docs<IssuedTicket & { checkedInByName?: string }>(`select t.data from tickets t join events e on e.id = t.event_id where e.organizer_id = $1 and t.code = $2`, [orgId, scan.code]))[0];
@@ -2468,6 +2479,7 @@ async function dropOrder(orderId: string) {
       const tickets = ev.tickets.map((t) => release(t, qtyOf(o, t.id), o.status));
       await saveEventRow({ ...ev, tickets }, q);
     }
+    await q.query(`delete from credit_uses where order_id = $1`, [o.id]); // paiement abandonné : le crédit est rendu
     await purgeOrders(q, 'id = $1', [o.id]);
   });
   await safely(() => notifyWaitlist(o.eventId));
@@ -2882,6 +2894,8 @@ const runReminders: Handler = async (c) => {
   await sweepWaitlists().catch(() => 0);
   await sweepMedia().catch(() => 0);
   await sweepStories().catch(() => 0);
+  // Parrainage : paliers de crédit atteints (invités qui ont payé)
+  await syncAllReferralCredits().catch(() => 0);
   // Badge « Fidèle » : rappel 7 jours avant la fin (un événement de plus le renouvelle pour 3 mois)
   for (const r of await loyaltyEnding().catch(() => [])) {
     if (await claimOnce(`loyal-end:${r.user_id}:${r.until.toISOString().slice(0, 10)}`)) await safely(() => notifyUsers([r.user_id], { title: 'Votre badge Fidèle se termine bientôt', body: 'Venez à un événement avant la fin pour le renouveler 3 mois de plus.', url: '/compte', channel: 'updates' }));
@@ -2946,6 +2960,7 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ['GET', '/me/loyalty', async (c) => loyaltyOf(auth(c).id)],
   ['GET', '/me/referral', async (c) => referralOf(auth(c).id)],
   ['POST', '/me/loyalty/gift', claimLoyaltyGift],
+  ['GET', '/me/credit', async (c) => ({ balance: await creditBalance(auth(c).id) })],
   ['POST', '/me/referral/claim', async (c) => {
     const u = auth(c);
     await rateLimit(`refclaim:${u.id}`, 10, 60);
