@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Bell, Compass, Heart, Home, Moon, Search, Sun, Ticket, User, WifiOff,
+  Bell, Compass, Heart, Home, MessageCircle, Moon, Newspaper, Search, Sun, Ticket, User, WifiOff,
 } from 'lucide-react';
 import { Logo } from '@/components/brand';
 import { Avatar } from '@/components/ui';
@@ -62,6 +62,18 @@ function Prefs() {
         {dark ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
       </button>
     </div>
+  );
+}
+
+/** Icône « messages » à côté de la cloche : conversations (acheteur, organisateur) ou boîte du support (administration). */
+export function MessagesButton({ base }: { base?: string }) {
+  const { user, t } = useApp();
+  if (!user) return null;
+  const to = base === '/admin' || (!base && user.role === 'admin') ? '/admin/support' : base === '/organisateur' ? '/organisateur/messages' : '/compte/messages';
+  return (
+    <Link to={to} aria-label={t('Messages')} className="relative grid h-11 w-11 place-items-center rounded-full border border-line bg-surface text-ink transition hover:border-ink/20">
+      <MessageCircle className="h-[18px] w-[18px]" aria-hidden />
+    </Link>
   );
 }
 
@@ -255,6 +267,7 @@ export default function PublicLayout() {
           <div className="ml-auto flex items-center gap-2 md:ml-0">
             <InstallButton />
             <Prefs />
+            {user && <MessagesButton />}
             {user && <NotificationsMenu />}
             <UserMenu onOpen={() => setMenuOpen(true)} />
           </div>
@@ -309,6 +322,7 @@ export default function PublicLayout() {
         title="EVENT509"
         items={[
           { to: '/', icon: Home, label: t('Accueil'), end: true },
+          ...(user ? [{ to: '/fil', icon: Newspaper, label: t('Fil') }] : []),
           { to: '/explorer', icon: Compass, label: t('Explorer') },
           // Visiteur : seulement Accueil et Explorer ; favoris, billets et profil sont réservés aux comptes connectés (le bouton rond à droite de la barre ouvre la connexion)
           ...(user ? [{ to: '/favoris', icon: Heart, label: t('Favoris') }, { to: '/compte', icon: User, label: t('Profil') }] : []),

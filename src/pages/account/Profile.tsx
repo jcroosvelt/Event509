@@ -3,7 +3,7 @@ import { Bell, Newspaper, ChevronRight, Download, Heart, LayoutDashboard, LogOut
 import { useApp } from '@/store/app';
 import { useTitle } from '@/lib/hooks';
 import { can, hasOrganizerAccess, teamRoleLabel } from '@/lib/permissions';
-import { Badge, Card, IconBadge, StatCard, type Tone } from '@/components/ui';
+import { Badge, Card, IconBadge, type Tone } from '@/components/ui';
 import { ApkMenuLink } from '@/components/AppInstall';
 import { AvatarEditor } from '@/components/AvatarEditor';
 
@@ -40,9 +40,12 @@ export default function Profile() {
       </Card>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
-        <StatCard label={t('Billets')} value={tickets.length} />
-        <StatCard label={t('Favoris')} value={favorites.length} />
-        <StatCard label={t('Commandes')} value={orders.length} />
+        {[[t('Billets'), tickets.length], [t('Favoris'), favorites.length], [t('Commandes'), orders.length]].map(([label, n]) => (
+          <Card key={label as string} className="min-w-0 !p-3 sm:!p-5">
+            <div className="truncate text-xs font-medium text-ink-soft sm:text-sm">{label}</div>
+            <div className="mt-2 text-2xl font-extrabold sm:text-3xl">{n}</div>
+          </Card>
+        ))}
       </div>
 
       <Card className="mt-4 p-2">

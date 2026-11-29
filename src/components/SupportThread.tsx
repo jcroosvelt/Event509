@@ -36,7 +36,7 @@ export function SupportThread({ ticket, messages, viewer, onReply, onResolve }: 
       </div>
       <ol className="space-y-3" aria-label={t('Conversation')}>
         {messages.map((m) => {
-          const mine = m.from === viewer;
+          const mine = (m.from === 'member' ? 'organizer' : m.from) === viewer;
           return (
             <li key={m.id} className={cx('max-w-[90%] rounded-2xl p-3 text-sm', mine ? 'ml-auto bg-brand-100 text-ink dark:bg-brand/20' : 'bg-surface shadow-card')}>
               <div className="mb-1 flex flex-wrap justify-between gap-2 text-xs text-ink-muted"><b>{m.author}{m.from === 'admin' && viewer === 'organizer' ? ' · Event509' : ''}</b><span>{new Date(m.at).toLocaleString(intlLocale(lang), { dateStyle: 'short', timeStyle: 'short' })}</span></div>

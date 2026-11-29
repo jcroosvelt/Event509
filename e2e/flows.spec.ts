@@ -85,7 +85,9 @@ test.describe('accès et rôles', () => {
     await expect(page).toHaveURL(/\/organisateur\/checkin$/);
     if (!isMobile(page)) {
       const nav = page.getByRole('navigation', { name: 'Espace organisateur' });
-      await expect(nav.getByRole('link')).toHaveCount(1);
+      // Le fil d'actualité et le contrôle d'entrée : aucune autre page de l'espace organisateur
+      await expect(nav.getByRole('link')).toHaveCount(2);
+      await expect(nav.getByRole('link', { name: /Scanner|Check-in/ })).toBeVisible();
     }
   });
 

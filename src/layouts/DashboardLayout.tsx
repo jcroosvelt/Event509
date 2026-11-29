@@ -6,7 +6,7 @@ import { Logo } from '@/components/brand';
 import { Avatar, Badge, Button, ButtonLink, EmptyState } from '@/components/ui';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AccessDenied } from '@/components/guards';
-import { BottomNav, NotificationsMenu, OfflineBanner, SkipLink } from './PublicLayout';
+import { BottomNav, MessagesButton, NotificationsMenu, OfflineBanner, SkipLink } from './PublicLayout';
 import { useApp } from '@/store/app';
 import { cx } from '@/lib/format';
 import { DEMO, resendVerification } from '@/services/api';
@@ -74,8 +74,9 @@ export default function DashboardLayout({
     window.scrollTo(0, 0);
   }, [loc.pathname]);
 
-  const all = sections.flatMap((s) => s.items);
-  const allowed = all.filter((i) => can(user, i.perm));
+  // Les pages de la barre du bas gardent leur contrôle d'accès même si elles ne sont plus dans le menu
+  const all = [...sections.flatMap((s) => s.items), ...bottom, center];
+  const allowed = [...sections.flatMap((s) => s.items), ...bottom, center].filter((i) => can(user, i.perm));
 
   // Permission de la page courante : entrée de menu au préfixe le plus long
   const current = [...all]
@@ -103,9 +104,12 @@ export default function DashboardLayout({
         )}
       </main>
     );
-  if (denied) return <Navigate to={allowed[0].to} replace />;
+  // Page sans permission : retour à la première page « de travail » autorisée (pas le simple fil d'actualité)
+  if (denied) return <Navigate to={(allowed.find((i) => i.perm !== 'buyer') ?? allowed[0]).to} replace />;
 
-  const Nav = <AccountNav sections={sections} title={title} />;
+  // Sur ordinateur, la barre du bas n'existe pas : ses boutons passent en tête du menu latéral (sur téléphone ils restent dans la barre, sans doublon dans le menu)
+  const barItems = [...bottom, center].filter((i) => can(user, i.perm));
+  const Nav = <AccountNav sections={[...(barItems.length ? [{ items: barItems }] : []), ...sections]} title={title} />;
 
   // Un administrateur a deux facettes dans le même espace : organisateur et administration
   const both = can(user, 'admin') && hasOrganizerAccess(user);
@@ -158,6 +162,7 @@ export default function DashboardLayout({
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line/60 bg-canvas/90 px-4 backdrop-blur lg:hidden">
         <Logo to={base} />
         <div className="flex items-center gap-2">
+          {user && <MessagesButton base={base} />}
           {user && <NotificationsMenu />}
         </div>
       </header>

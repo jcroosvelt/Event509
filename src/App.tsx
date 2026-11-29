@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router-dom';
-import { BarChart3, CalendarDays, CircleDollarSign, Flag, Gavel, Home, Heart, Receipt, ScanLine, Search, Ticket, Users, Wallet } from 'lucide-react';
+import { BarChart3, CalendarDays, CircleDollarSign, Flag, Gavel, Home, Heart, Newspaper, Receipt, ScanLine, Search, Ticket, Users } from 'lucide-react';
 import { Loading, Toaster } from '@/components/ui';
 import { A, O, adminSections, buyerSections, organizerSections } from '@/lib/spaces';
 import { hasOrganizerAccess } from '@/lib/permissions';
@@ -68,7 +68,6 @@ const Calendar = lazy(() => import('@/pages/organizer/Calendar'));
 const Activity = lazy(() => import('@/pages/organizer/Activity'));
 const OrgSupport = lazy(() => import('@/pages/organizer/Support'));
 const AdminSupport = lazy(() => import('@/pages/admin/AdminSupport'));
-const Links = lazy(() => import('@/pages/organizer/Links'));
 const Unsubscribe = lazy(() => import('@/pages/public/Unsubscribe'));
 const Finances = lazy(() => import('@/pages/organizer/Finances'));
 const Boosts = lazy(() => import('@/pages/organizer/Boosts'));
@@ -76,7 +75,6 @@ const AdminBoosts = lazy(() => import('@/pages/admin/AdminBoosts'));
 const ApiPage = lazy(() => import('@/pages/organizer/Api'));
 const Widget = lazy(() => import('@/pages/public/Widget'));
 const Analytics = lazy(() => import('@/pages/organizer/Analytics'));
-const Automations = lazy(() => import('@/pages/organizer/Automations'));
 const Affiliates = lazy(() => import('@/pages/organizer/Affiliates'));
 const Team = lazy(() => import('@/pages/organizer/Team'));
 const Payouts = lazy(() => import('@/pages/organizer/Payouts'));
@@ -102,6 +100,7 @@ const CompleteProfile = lazy(() => import('@/pages/auth/CompleteProfile'));
 const RecoverAccount = lazy(() => import('@/pages/auth/RecoverAccount'));
 const Security = lazy(() => import('@/pages/account/Security'));
 const Referral = lazy(() => import('@/pages/account/Referral'));
+const MemberSupport = lazy(() => import('@/pages/account/Support'));
 
 
 const auth = (el: ReactNode) => <RequireAuth>{el}</RequireAuth>;
@@ -175,6 +174,7 @@ export default function App() {
                 sections={buyerSections(t, !hasOrganizerAccess(user))}
                 bottom={[
                   { to: '/compte', label: t('Accueil'), icon: Home, end: true, perm: 'buyer' },
+                  { to: '/fil', label: t('Fil'), icon: Newspaper, perm: 'buyer' },
                   { to: '/compte/achats', label: t('Achats'), icon: Receipt, perm: 'buyer' },
                   { to: '/compte/favoris', label: t('Favoris'), icon: Heart, perm: 'buyer' },
                   { to: '/explorer', label: t('Explorer'), icon: Search, perm: 'buyer' },
@@ -195,6 +195,7 @@ export default function App() {
             <Route path="parametres" element={<AccountSettings />} />
             <Route path="securite" element={<Security />} />
             <Route path="parrainage" element={<Referral />} />
+            <Route path="support" element={<MemberSupport />} />
             <Route path="appareils" element={<Security />} />
           </Route>
 
@@ -207,15 +208,16 @@ export default function App() {
                 sections={organizerSections(t)}
                 bottom={[
                   { to: O, label: t('Accueil'), icon: Home, end: true, perm: 'dashboard' },
+                  { to: `${O}/fil`, label: t('Fil'), icon: Newspaper, perm: 'buyer' },
                   { to: `${O}/evenements`, label: t('Événements'), icon: CalendarDays, perm: 'events' },
                   { to: `${O}/participants`, label: t('Participants'), icon: Users, perm: 'attendees' },
-                  { to: `${O}/versements`, label: t('Revenus'), icon: Wallet, perm: 'payouts' },
                 ]}
                 center={{ to: `${O}/checkin`, label: t('Scanner'), icon: ScanLine, perm: 'checkin' }}
               />,
             )}
           >
             <Route index element={<OrgDashboard />} />
+            <Route path="fil" element={<Feed />} />
             <Route path="evenements" element={<OrgEvents />} />
             <Route path="evenements/nouveau" element={<EventEditor />} />
             <Route path="evenements/:id" element={<EventEditor />} />
@@ -228,14 +230,12 @@ export default function App() {
             <Route path="codes-promo" element={<Promos />} />
             <Route path="remboursements" element={<Refunds />} />
             <Route path="marketing" element={<Marketing />} />
-            <Route path="emails" element={<Automations />} />
             <Route path="avis" element={<Reviews />} />
             <Route path="messages" element={<OrgMessages />} />
             <Route path="analyses" element={<Analytics />} />
             <Route path="calendrier" element={<Calendar />} />
             <Route path="activite" element={<Activity />} />
             <Route path="support" element={<OrgSupport />} />
-            <Route path="liens" element={<Links />} />
             <Route path="boosts" element={<Boosts />} />
             <Route path="api" element={<ApiPage />} />
             <Route path="finances" element={<Finances />} />

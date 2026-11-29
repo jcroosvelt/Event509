@@ -1021,3 +1021,8 @@ create index if not exists credit_uses_order on credit_uses(order_id);
 create index if not exists orders_user on orders(user_id, created_at desc);
 create index if not exists tickets_order on tickets(order_id);
 create index if not exists tickets_used on tickets(order_id) where status = 'used';
+
+-- Support pour tous : un acheteur peut écrire au support (demande sans organisation), un organisateur non vérifié aussi (priorité normale)
+alter table support_tickets alter column organizer_id drop not null;
+alter table support_messages drop constraint if exists support_messages_from_role_check;
+alter table support_messages add constraint support_messages_from_role_check check (from_role in ('organizer', 'member', 'admin'));

@@ -39,7 +39,7 @@ export default function AdminSupport() {
               {inbox.data.map((k) => (
                 <li key={k.id}>
                   <button type="button" onClick={() => setOpen(k.id)} className="flex w-full flex-wrap items-center gap-3 rounded-2xl bg-surface p-3 text-left shadow-card hover:ring-1 hover:ring-brand-200">
-                    <span className="min-w-0 flex-1"><span className="block truncate font-bold">{k.subject}</span><span className="block truncate text-xs text-ink-muted">{k.organization} · {relative(k.updatedAt, lang)} — {k.last}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-bold">{k.subject}</span><span className="block truncate text-xs text-ink-muted">{k.kind === 'member' ? `${t('Membre')} : ` : ''}{k.organization} · {relative(k.updatedAt, lang)} — {k.last}</span></span>
                     <Badge tone={PRIORITY_LABEL[k.priority].tone}>{t(PRIORITY_LABEL[k.priority].l)}</Badge>
                     <Badge tone={STATUS_LABEL[k.status].tone}>{t(STATUS_LABEL[k.status].l)}</Badge>
                   </button>

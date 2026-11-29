@@ -151,3 +151,65 @@ describe.skipIf(!DB)('parrainage, rapport, fraude', () => {
     expect((await call('GET', '/admin/fraud', undefined, admin.token)).body.find((x: { id: string }) => x.id === one.id)).toBeUndefined();
   });
 });
+
+describe.skipIf(!DB)('support pour tous', () => {
+  let pool: pg.Pool;
+  let handle: typeof import('../../api/_lib/handler.js').handle;
+  let signToken: typeof import('../../api/_lib/auth.js').signToken;
+  const tag = `sp${Date.now()}`;
+  let ipN = 0;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Out = { status: number; body: any };
+  const call = async (method: string, path: string, body?: unknown, token?: string): Promise<Out> => {
+    const o = (await handle({ method, path, query: {}, body, authorization: token ? `Bearer ${token}` : undefined, ip: `10.12.${Math.floor(ipN / 250) % 250}.${(ipN++ % 250) + 1}` })) as Out;
+    return o.status === 204 ? { ...o, status: 200 } : o;
+  };
+  const mk = async (n: string, role = 'participant') => {
+    const id = `u_${tag}${n}`;
+    await pool.query(`insert into users (id, email, password_hash, role, data, auth_complete) values ($1,$2,'x',$3,$4, true)`, [id, `${id}@sp.test`, role, JSON.stringify({ name: `Membre${n} Test${n}` })]);
+    return { id, token: signToken(id) };
+  };
+  beforeAll(async () => {
+    process.env.DATABASE_URL = DB;
+    process.env.JWT_SECRET = 'q'.repeat(40);
+    delete process.env.VERCEL_ENV;
+    pool = new pg.Pool({ connectionString: DB });
+    ({ handle } = await import('../../api/_lib/handler.js'));
+    ({ signToken } = await import('../../api/_lib/auth.js'));
+  });
+  afterAll(async () => {
+    await pool?.query(`delete from users where email like '%@sp.test'`);
+    await pool?.end();
+  });
+
+  it('un acheteur écrit au support, l’administration répond, il voit la réponse ; un organisateur non vérifié aussi', async () => {
+    const buyer = await mk('b');
+    const other = await mk('o');
+    const admin = await mk('a', 'admin');
+    expect((await call('POST', '/me/support', { subject: 'x', body: 'court' })).status).toBe(401);
+    const r = await call('POST', '/me/support', { subject: 'Billet introuvable', body: 'Je ne retrouve pas mon billet acheté hier.', category: 'other' }, buyer.token);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    // personne d'autre ne voit cette demande
+    expect((await call('GET', `/me/support/${r.body.id}`, undefined, other.token)).status).toBe(404);
+    expect((await call('GET', '/me/support', undefined, other.token)).body.tickets).toHaveLength(0);
+    // l'administration la voit (sans organisation) et répond
+    const inbox = await call('GET', '/admin/support', undefined, admin.token);
+    const row = inbox.body.find((x: { id: string }) => x.id === r.body.id);
+    expect(row).toMatchObject({ kind: 'member', priority: 'normal', status: 'open' });
+    expect((await call('GET', '/admin/support', undefined, buyer.token)).status).toBeGreaterThanOrEqual(401);
+    expect((await call('POST', `/admin/support/${r.body.id}/reply`, { body: 'Bonjour, regardez dans « Mes billets ».' }, admin.token)).status).toBe(200);
+    const t = await call('GET', `/me/support/${r.body.id}`, undefined, buyer.token);
+    expect(t.body.ticket.status).toBe('pending');
+    expect(t.body.messages.map((m: { from: string }) => m.from)).toEqual(['member', 'admin']);
+    // il répond et peut clore sa demande
+    expect((await call('POST', `/me/support/${r.body.id}/reply`, { body: 'Merci, je l’ai retrouvé.' }, buyer.token)).status).toBe(200);
+    expect((await call('POST', `/me/support/${r.body.id}/resolve`, {}, buyer.token)).status).toBe(200);
+    // organisateur non vérifié : peut écrire (priorité normale)
+    const org = await mk('g');
+    const o = await call('POST', '/auth/organizer', { orgName: `Org ${tag}`, country: 'HT' }, org.token);
+    expect(o.status).toBe(200);
+    const orgT = await call('POST', '/org/support', { subject: 'Question versement', body: 'Quand puis-je demander mon versement ?', category: 'billing' }, org.token);
+    expect(orgT.status, JSON.stringify(orgT.body)).toBe(200);
+    expect((await call('GET', '/admin/support', undefined, admin.token)).body.find((x: { id: string }) => x.id === orgT.body.id)).toMatchObject({ kind: 'organizer', priority: 'normal' });
+  });
+});

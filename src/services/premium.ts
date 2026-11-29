@@ -90,9 +90,9 @@ export interface TeamActivity {
 export const getTeamActivity = (user = '') => http<TeamActivity>(`/org/activity${user ? `?user=${encodeURIComponent(user)}` : ''}`);
 
 // Support prioritaire
-export interface SupportTicket { id: string; subject: string; category: 'technical' | 'billing' | 'event' | 'other'; priority: 'normal' | 'priority' | 'urgent'; status: 'open' | 'pending' | 'resolved'; createdAt: string; updatedAt: string; resolvedAt: string | null; organization?: string; last?: string }
-export interface SupportMessage { id: string; from: 'organizer' | 'admin'; author: string; body: string; at: string }
-export const getSupport = () => http<{ canCreate: boolean; tickets: SupportTicket[] }>('/org/support');
+export interface SupportTicket { id: string; subject: string; category: 'technical' | 'billing' | 'event' | 'other'; priority: 'normal' | 'priority' | 'urgent'; status: 'open' | 'pending' | 'resolved'; createdAt: string; updatedAt: string; resolvedAt: string | null; organization?: string; last?: string; kind?: 'organizer' | 'member' }
+export interface SupportMessage { id: string; from: 'organizer' | 'member' | 'admin'; author: string; body: string; at: string }
+export const getSupport = () => http<{ canCreate: boolean; priority?: boolean; tickets: SupportTicket[] }>('/org/support');
 export const createSupportTicket = (i: { subject: string; body: string; category: string; eventDay: boolean }) => http<{ id: string }>('/org/support', { method: 'POST', body: JSON.stringify(i) });
 export const getSupportTicket = (id: string, admin = false) => http<{ ticket: SupportTicket; messages: SupportMessage[] }>(`/${admin ? 'admin' : 'org'}/support/${encodeURIComponent(id)}`);
 export const replySupport = (id: string, body: string) => http<null>(`/org/support/${encodeURIComponent(id)}/reply`, { method: 'POST', body: JSON.stringify({ body }) });
@@ -162,3 +162,10 @@ export interface RateInfo { usdToHtg: number; manual: boolean; source: string; a
 export const getRateInfo = () => http<RateInfo>('/admin/rate');
 export const setManualRate = (usdToHtg: number) => http<RateInfo>('/admin/rate', { method: 'PUT', body: JSON.stringify({ mode: 'manual', usdToHtg }) });
 export const setAutoRate = () => http<RateInfo>('/admin/rate', { method: 'PUT', body: JSON.stringify({ mode: 'auto' }) });
+
+// Support pour les acheteurs (demande sans organisation)
+export const getMemberSupport = () => http<{ canCreate: boolean; tickets: SupportTicket[] }>('/me/support');
+export const createMemberSupport = (i: { subject: string; body: string; category: string }) => http<{ id: string }>('/me/support', { method: 'POST', body: JSON.stringify(i) });
+export const getMemberTicket = (id: string) => http<{ ticket: SupportTicket; messages: SupportMessage[] }>(`/me/support/${encodeURIComponent(id)}`);
+export const replyMember = (id: string, body: string) => http<null>(`/me/support/${encodeURIComponent(id)}/reply`, { method: 'POST', body: JSON.stringify({ body }) });
+export const resolveMember = (id: string) => http<null>(`/me/support/${encodeURIComponent(id)}/resolve`, { method: 'POST' });

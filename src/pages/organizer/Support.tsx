@@ -12,7 +12,7 @@ import { Badge, Button, Card, EmptyState, Field, Input, Loading, PageHeader, Sel
 /** Support prioritaire : tickets, conversation avec l'équipe Event509 et suivi de résolution. */
 export default function Support() {
   const { t, lang, toast } = useApp();
-  useTitle(t('Support prioritaire'));
+  useTitle(t('Support'));
   const list = useAsync(() => (DEMO ? Promise.resolve(null) : getSupport()), []);
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -41,7 +41,7 @@ export default function Support() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <PageHeader title={t('Support prioritaire')} subtitle={t('Un canal d’assistance réservé aux organisateurs vérifiés, traité en priorité.')}
+      <PageHeader title={t('Support')} subtitle={list.data.priority ? t('Un canal d’assistance réservé aux organisateurs vérifiés, traité en priorité.') : t('Écrivez à l’équipe Event509 : les organisateurs vérifiés sont traités en priorité.')}
         actions={canCreate ? <Button onClick={() => { setCreating(true); setOpen(null); }}><Plus className="h-4 w-4" aria-hidden /> {t('Nouvelle demande')}</Button> : undefined} />
 
       {!canCreate && (
@@ -59,7 +59,7 @@ export default function Support() {
             <Field label={t('Objet')} required><Input maxLength={140} value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></Field>
             <Field label={t('Catégorie')}><Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{Object.entries(categoryLabels).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Select></Field>
             <Field label={t('Votre demande')} required><Textarea rows={5} maxLength={4000} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
-            <Toggle checked={f.eventDay} onChange={(v) => setF({ ...f, eventDay: v })} label={t('Mon événement a lieu en ce moment')} description={t('Assistance technique pendant l’événement : traitée en urgence.')} />
+            {list.data.priority && <Toggle checked={f.eventDay} onChange={(v) => setF({ ...f, eventDay: v })} label={t('Mon événement a lieu en ce moment')} description={t('Assistance technique pendant l’événement : traitée en urgence.')} />}
             <div className="flex gap-2"><Button loading={busy} onClick={create}>{t('Envoyer')}</Button><Button variant="ghost" onClick={() => setCreating(false)}>{t('Annuler')}</Button></div>
           </div>
         </Card>

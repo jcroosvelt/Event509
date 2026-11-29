@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BarChart3, CalendarPlus, Copy, ExternalLink, MoreHorizontal, Pencil, Plus, ScanLine, Star, Trash2, XCircle, LayoutTemplate, Rocket, Lock } from 'lucide-react';
+import { BarChart3, CalendarPlus, Copy, ExternalLink, MoreHorizontal, Pencil, Plus, ScanLine, Star, Trash2, XCircle, LayoutTemplate, Rocket, Lock, CalendarRange } from 'lucide-react';
 import { DEMO, deleteEvent, featureEvent, listOrganizerEvents, saveEvent, setEventStatus } from '@/services/api';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
@@ -137,7 +137,7 @@ export default function Events() {
       <PageHeader
         title={t('Événements')}
         subtitle={t('Créez, modifiez et suivez vos événements.')}
-        actions={<ButtonLink to="/organisateur/evenements/nouveau"><Plus className="h-4 w-4" aria-hidden /> {t('Nouvel événement')}</ButtonLink>}
+        actions={<><ButtonLink to="/organisateur/calendrier" variant="outline"><CalendarRange className="h-4 w-4" aria-hidden /> {t('Calendrier')}</ButtonLink><ButtonLink to="/organisateur/evenements/nouveau"><Plus className="h-4 w-4" aria-hidden /> {t('Nouvel événement')}</ButtonLink></>}
       />
       {canTpl && (tpls.data?.length ?? 0) > 0 && (
         <section aria-labelledby="h-tpl" className="mb-6">
