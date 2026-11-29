@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Bell, Compass, Heart, Home, MessageCircle, Moon, Newspaper, Search, Sun, Ticket, User, WifiOff,
+  Bell, MessageCircle, Moon, Search, Sun, WifiOff,
 } from 'lucide-react';
 import { Logo } from '@/components/brand';
 import { Avatar } from '@/components/ui';
@@ -18,6 +18,7 @@ import { DISPLAY_CURRENCIES, type DisplayCurrency, type Lang } from '@/types';
 import { PoweredBy } from '@/components/PoweredBy';
 import { hasOrganizerAccess } from '@/lib/permissions';
 import { AccountSheet } from '@/components/AccountSheet';
+import { memberBar } from '@/lib/memberBar';
 
 /** Ferme un menu au clic extérieur et à Échap, puis rend le focus au bouton. */
 function useMenu() {
@@ -217,6 +218,7 @@ export default function PublicLayout() {
     window.scrollTo(0, 0);
   }, [loc.pathname]);
 
+  const bar = memberBar(user, t);
   const links = [
     { to: '/', label: t('Découvrir'), end: true },
     { to: '/explorer', label: t('Explorer') },
@@ -320,14 +322,8 @@ export default function PublicLayout() {
       <BottomNav
         label={t('Navigation principale')}
         title="EVENT509"
-        items={[
-          { to: '/', icon: Home, label: t('Accueil'), end: true },
-          ...(user ? [{ to: '/fil', icon: Newspaper, label: t('Fil') }] : []),
-          { to: '/explorer', icon: Compass, label: t('Explorer') },
-          // Visiteur : seulement Accueil et Explorer ; favoris, billets et profil sont réservés aux comptes connectés (le bouton rond à droite de la barre ouvre la connexion)
-          ...(user ? [{ to: '/favoris', icon: Heart, label: t('Favoris') }, { to: '/compte', icon: User, label: t('Profil') }] : []),
-        ]}
-        center={user ? { to: '/billets', icon: Ticket, label: t('Mes billets') } : undefined}
+        items={bar.items}
+        center={bar.center}
         onProfile={user ? () => setMenuOpen(true) : undefined}
       />
       <AccountSheet open={menuOpen} onClose={() => setMenuOpen(false)} />

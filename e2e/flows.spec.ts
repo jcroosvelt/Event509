@@ -568,8 +568,8 @@ test.describe('barre flottante (mobile)', () => {
     const bar = page.getByRole('navigation', { name: 'Mon espace' }).last();
     await expect(bar.getByRole('link', { name: 'Accueil' })).toBeVisible();
     await expect(bar.getByRole('link', { name: 'Explorer' })).toBeVisible();
-    // Toucher l'onglet actif : la barre se replie (bouton rond · pilule du contexte · avatar)
-    await bar.getByRole('link', { name: 'Accueil' }).click();
+    // Toucher l'onglet actif (sur /compte : Profil) : la barre se replie (bouton rond · pilule du contexte · avatar)
+    await bar.getByRole('link', { name: 'Profil' }).click();
     await expect(bar.getByRole('button', { name: 'Afficher les onglets' })).toBeVisible();
     await expect(bar.getByRole('link', { name: 'Explorer' })).toBeHidden();
     // Toucher l'avatar ouvre le menu de l'espace (plus de bouton « trois barres » en haut)
@@ -595,6 +595,32 @@ test.describe('barre flottante (mobile)', () => {
     await expect(page.getByRole('menu')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+  });
+});
+
+test.describe('navigation : une seule barre, un seul en-tête (mobile)', () => {
+  test('Accueil, Fil, Billets, Favoris, Profil : mêmes onglets et même en-tête sur toutes les pages', async ({ page }) => {
+    test.skip(!isMobile(page), 'barre réservée au téléphone');
+    await fresh(page, '/compte');
+    const tabs = async () => {
+      const bar = page.getByRole('navigation', { name: /Mon espace|Navigation principale/ }).last();
+      await expect(bar.getByRole('link', { name: 'Explorer' })).toBeVisible();
+      return { bar, labels: await bar.locator('a:not([aria-label])').allInnerTexts() };
+    };
+    const header = () => page.evaluate(() => Math.round(document.querySelector('header')?.getBoundingClientRect().height ?? -1));
+    const first = await tabs();
+    expect(first.labels.map((x) => x.trim())).toEqual(['Accueil', 'Fil', 'Explorer', 'Billets', 'Favoris', 'Profil']);
+    const h = await header();
+    expect(h).toBeGreaterThan(0);
+    // On parcourt les pages de la barre : l'ensemble des onglets et la hauteur de l'en-tête ne changent jamais
+    for (const name of ['Fil', 'Favoris', 'Billets', 'Profil', 'Accueil', 'Explorer']) {
+      await (await tabs()).bar.getByRole('link', { name, exact: true }).click();
+      // D'abord attendre l'arrivée sur la page (onglet allumé), puis comparer
+      await expect((await tabs()).bar.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+      const now = await tabs();
+      expect(now.labels).toEqual(first.labels);
+      expect(await header()).toBe(h);
+    }
   });
 });
 

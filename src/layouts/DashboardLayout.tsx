@@ -10,7 +10,8 @@ import { BottomNav, MessagesButton, NotificationsMenu, OfflineBanner, SkipLink }
 import { useApp } from '@/store/app';
 import { cx } from '@/lib/format';
 import { DEMO, resendVerification } from '@/services/api';
-import { ApkMenuLink } from '@/components/AppInstall';
+import { ApkMenuLink, InstallButton } from '@/components/AppInstall';
+import type { BarItem } from '@/components/FloatingBar';
 import { AccountNav, AccountSheet } from '@/components/AccountSheet';
 import { can, hasOrganizerAccess, teamRoleLabel, type Perm } from '@/lib/permissions';
 
@@ -52,13 +53,15 @@ function VerifyBanner() {
 }
 
 export default function DashboardLayout({
-  title, base, sections, bottom, center,
+  title, base, sections, bottom, center, bar,
 }: {
   title: string;
   base: string;
   sections: { title?: string; items: NavItem[] }[];
   bottom: NavItem[];
   center: NavItem;
+  /** Barre du bas imposée (espace « Mon espace » : exactement la barre du site, voir lib/memberBar). Sans elle : bottom + center. */
+  bar?: { items: BarItem[]; center?: BarItem };
 }) {
   useNoIndex(); // espace connecté : jamais indexé
   const { user, t, logout } = useApp();
@@ -159,11 +162,15 @@ export default function DashboardLayout({
       </aside>
 
       <OfflineBanner />
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line/60 bg-canvas/90 px-4 backdrop-blur lg:hidden">
-        <Logo to={base} />
+      {/* Même en-tête mobile que le site (hauteur, fond, bouton Installer) : rien ne bouge en changeant de page */}
+      <header className="sticky top-0 z-30 border-b border-line/60 bg-canvas/85 backdrop-blur-xl lg:hidden">
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-2 px-4 sm:px-6">
+        <Logo to={base === '/compte' ? '/' : base} />
         <div className="flex items-center gap-2">
+          <InstallButton />
           {user && <MessagesButton base={base} />}
           {user && <NotificationsMenu />}
+        </div>
         </div>
       </header>
 
@@ -182,7 +189,9 @@ export default function DashboardLayout({
         </ErrorBoundary>
       </main>
 
-      <BottomNav label={title} title={title} items={bottomItems} center={can(user, center.perm) ? center : undefined} onProfile={() => setOpen(true)} />
+      {bar
+        ? <BottomNav label={title} title="EVENT509" items={bar.items} center={bar.center} onProfile={() => setOpen(true)} />
+        : <BottomNav label={title} title={title} items={bottomItems} center={can(user, center.perm) ? center : undefined} onProfile={() => setOpen(true)} />}
     </div>
   );
 }

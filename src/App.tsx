@@ -10,6 +10,7 @@ import { ReferralCatcher, ReferralLanding } from '@/components/ReferralCard';
 import { IosInstallPopup } from '@/components/IosInstall';
 import PublicLayout from '@/layouts/PublicLayout';
 import DashboardLayout from '@/layouts/DashboardLayout';
+import { memberBar } from '@/lib/memberBar';
 import { useApp } from '@/store/app';
 import * as db from '@/data/mock';
 
@@ -180,6 +181,7 @@ export default function App() {
                   { to: '/explorer', label: t('Explorer'), icon: Search, perm: 'buyer' },
                 ]}
                 center={{ to: '/compte/billets', label: t('Billets'), icon: Ticket, perm: 'buyer' }}
+                bar={memberBar(user, t)}
               />,
             )}
           >
