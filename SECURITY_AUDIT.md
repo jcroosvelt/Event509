@@ -76,7 +76,7 @@ Périmètre : site (`api/`, `src/`, configuration Vercel), base Neon, applicatio
 | A12 | FAIBLE | Chaîne CI | `build-apk.yml` | Actions GitHub référencées par étiquette mobile ; droit `contents: write` inutile | corrigée (empreintes figées, lecture seule) |
 | A13 | FAIBLE | Variables d'environnement | `.env.example` | 9 variables utilisées mais non documentées | corrigée |
 | A14 | FAIBLE | Clé client exposée | `android/app/google-services.json` | Clé d'API Firebase « client » dans le dépôt privé (prévue pour être embarquée) ; à restreindre | à faire (Google Cloud) |
-| A15 | INFO | Signature Android | `signing/debug.keystore` | Clé de signature de l'APK dans le dépôt, mot de passe par défaut « android » | décision du propriétaire |
+| A15 | INFO → **corrigé le 29/11/2026** | Signature Android | `signing/debug.keystore` | Clé de signature de l'APK dans le dépôt, mot de passe par défaut « android » | remplacée par une clé de publication secrète (RSA 4096, mot de passe fort) hors dépôt, dans les secrets GitHub ; le site n'accepte plus que la nouvelle empreinte |
 | A16 | INFO | Dépendances de développement | vite / esbuild / vercel (outils) | Avis sur les outils de développement, absents du site en ligne | accepté |
 
 ## Corrections (problème → correction → preuve)
@@ -153,3 +153,6 @@ Contrôle automatique des secrets et des dépendances à chaque envoi (`security
 - Le lecteur de stories (fenêtre plein écran) n'a pas de piège à focus ni de test d'accessibilité automatique ; les nouvelles pages (rapport, fraude) ne sont pas dans le test axe.
 - `api/_lib/routes.ts` fait plus de 3 100 lignes : à découper par domaine pour faciliter les relectures.
 - Reste de l'audit du 25/11 : clé Firebase à restreindre, rôle de base de données limité, décision sur la clé de signature Android.
+
+## Changement de la clé de signature Android (29 novembre 2026)
+Sur décision de Joseph (A15) : nouvelle clé de publication `event509-release.jks` (RSA 4096, valable 100 ans, alias `event509`, mot de passe aléatoire de 24 caractères). Elle n'est PAS dans le dépôt : copie gardée par Joseph, et secrets GitHub Actions `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD`. Le workflow refuse de compiler sans ces secrets et refuse tout APK dont l'empreinte n'est pas celle de `signing/release.sha256`. Nouvelle empreinte SHA-256 : `6B:A3:07:57:…:A4:03:DD:0A` (site : `api/_lib/apprelease.ts`, `public/.well-known/assetlinks.json`). L'ancienne clé (`79:70:E0:3C…`) n'est plus acceptée : les téléphones qui ont l'ancienne version doivent la désinstaller avant d'installer la nouvelle. À faire côté Firebase : ajouter la nouvelle empreinte SHA-1 `84:FF:33:C4:30:24:AC:7C:72:E8:58:90:4B:45:B2:2A:1C:FE:ED:7A` si la connexion Google native de l'application est utilisée.

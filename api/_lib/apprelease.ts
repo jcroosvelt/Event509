@@ -20,7 +20,7 @@ export const APP_PACKAGE = 'com.event509.event509_app';
  * clé est refusé : même avec un compte administrateur volé, personne ne peut faire distribuer une autre application sous ce nom.
  * Changement de clé : renseigner APP_SIGNER_SHA256 dans Vercel (sans toucher au code).
  */
-const DEFAULT_SIGNER_SHA256 = '7970e03c5b99e76f3a5b1fd1cf3339c9eea7db558cd2132c4d7924ad80bf2fd2';
+const DEFAULT_SIGNER_SHA256 = '6ba30757cd55931f53f807d8f30c11cadbac876fef2cdcfd5b0c3a01a403dd0a';
 export const expectedSigner = () => (process.env.APP_SIGNER_SHA256 ?? DEFAULT_SIGNER_SHA256).replace(/[^0-9a-f]/gi, '').toLowerCase();
 /** Taille d'un morceau envoyé (octets bruts) : une fois en base64, il reste sous la limite de 4,5 Mo d'une requête Vercel. */
 export const CHUNK_BYTES = 2_500_000;
