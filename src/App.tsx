@@ -101,6 +101,7 @@ const CompleteSignup = lazy(() => import('@/pages/auth/CompleteSignup'));
 const CompleteProfile = lazy(() => import('@/pages/auth/CompleteProfile'));
 const RecoverAccount = lazy(() => import('@/pages/auth/RecoverAccount'));
 const Security = lazy(() => import('@/pages/account/Security'));
+const Referral = lazy(() => import('@/pages/account/Referral'));
 
 
 const auth = (el: ReactNode) => <RequireAuth>{el}</RequireAuth>;
@@ -193,6 +194,7 @@ export default function App() {
             <Route path="profil" element={<Profile />} />
             <Route path="parametres" element={<AccountSettings />} />
             <Route path="securite" element={<Security />} />
+            <Route path="parrainage" element={<Referral />} />
             <Route path="appareils" element={<Security />} />
           </Route>
 

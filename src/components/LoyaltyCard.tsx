@@ -6,7 +6,7 @@ import { claimLoyaltyGift, communityAvailable, getLoyalty, type Loyalty } from '
 import { events } from '@/data/mock';
 import { convert } from '@/lib/format';
 import { dateLong } from '@/lib/format';
-import { Button, Card, Modal, ProgressBar } from '@/components/ui';
+import { Button, Card, Modal } from '@/components/ui';
 
 /** Badge de fidélité « Fidèle » : 5 événements où l'on est entré, valable 3 mois, renouvelé à chaque nouvel événement (jamais à vie). */
 export function LoyaltyCard() {
@@ -17,19 +17,15 @@ export function LoyaltyCard() {
   const nav = useNavigate();
   const { toast } = useApp();
   useEffect(() => { if (communityAvailable && user) getLoyalty().then(setL).catch(() => {}); }, [user]);
-  if (!l) return null;
+  // Le badge n'apparaît que lorsque les conditions sont remplies (rien n'est affiché avant)
+  if (!l || !l.active) return null;
   return (
-    <Card className={l.active ? 'border-amber-300 bg-amber-50' : ''}>
+    <Card className="border-amber-300 bg-amber-50">
       <div className="flex items-start gap-4">
-        <span aria-hidden className={`grid h-12 w-12 shrink-0 place-items-center rounded-full ${l.active ? 'bg-amber-400 text-white' : 'bg-canvas text-ink-muted'}`}><BadgeCheck className="h-6 w-6" /></span>
+        <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-amber-400 text-white"><BadgeCheck className="h-6 w-6" /></span>
         <div className="min-w-0 flex-1">
-          <h2 className="font-extrabold">{l.active ? t('Vous êtes Fidèle') : t('Devenez Fidèle')}</h2>
-          {l.active ? (
-            <p className="text-sm text-ink-soft">{t('Badge valable jusqu’au {date} ({n} jours). Venez à un autre événement pour le renouveler 3 mois de plus.', { date: dateLong(l.until!, lang), n: l.daysLeft ?? 0 })}</p>
-          ) : (
-            <p className="text-sm text-ink-soft">{l.count >= l.needed ? t('Votre badge a pris fin : venez à un événement pour le retrouver.') : t('Venez à {n} événements (billet scanné à l’entrée) sur 12 mois : encore {r}.', { n: l.needed, r: l.remaining })}</p>
-          )}
-          <ProgressBar value={Math.min(1, l.count / l.needed)} className="mt-2 h-2" label={t('{c} sur {n} événements', { c: Math.min(l.count, l.needed), n: l.needed })} />
+          <h2 className="font-extrabold">{t('Vous êtes Fidèle')}</h2>
+          <p className="text-sm text-ink-soft">{t('Badge valable jusqu’au {date} ({n} jours). Venez à un autre événement pour le renouveler 3 mois de plus.', { date: dateLong(l.until!, lang), n: l.daysLeft ?? 0 })}</p>
           <ul className="mt-3 list-disc space-y-0.5 pl-5 text-xs text-ink-soft">
             <li>{t('Badge « Fidèle » sur votre profil')}</li>
             <li>{t('Priorité sur les listes d’attente : vous êtes prévenu avant les autres')}</li>
@@ -37,7 +33,7 @@ export function LoyaltyCard() {
             <li>{t('Un billet offert par EVENT509 pour l’événement de votre choix (une fois tous les 3 mois, jusqu’à {n} HTG)', { n: l.gift.maxHTG })}</li>
             <li>{t('Publier des stories pour les événements où vous allez')}</li>
           </ul>
-          {l.active && (l.gift.available
+          {(l.gift.available
             ? <Button className="mt-3" onClick={() => setPick(true)}>{t('Choisir mon billet offert')}</Button>
             : l.gift.nextAt && <p className="mt-3 text-xs text-ink-muted">{t('Votre prochain billet offert : {date}', { date: dateLong(l.gift.nextAt, lang) })}</p>)}
         </div>

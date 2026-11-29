@@ -3,7 +3,7 @@ import { Navigate, useParams } from 'react-router-dom';
 import { Gift, Share2 } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { claimReferral, communityAvailable, getReferral, type ReferralState } from '@/services/community';
-import { Button, Card } from '@/components/ui';
+import { Button, Card, ProgressBar } from '@/components/ui';
 
 const KEY = 'e509.parrain';
 
@@ -54,6 +54,14 @@ export function ReferralCard() {
           <h2 className="font-extrabold">{t('Parrainez un ami')}</h2>
           <p className="text-sm text-ink-soft">{t('Envoyez votre lien : il ouvre l’application si votre ami l’a déjà, sinon le site. Quand 3 amis ont payé un billet, vous recevez 1 000 HTG de crédit ; à 10 amis, 5 000 HTG au total. Les événements gratuits ne comptent pas.')}</p>
           <p className="mt-2 text-sm font-semibold">{t('{a} invité(s), dont {b} ont payé · Crédit disponible : {c} HTG', { a: s.invited, b: s.paid, c: s.credit })}</p>
+          <ul className="mt-3 space-y-2">
+            {s.tiers.map((x) => (
+              <li key={x.n}>
+                <div className="mb-1 flex justify-between text-xs text-ink-soft"><span>{t('{n} amis qui ont payé', { n: x.n })}</span><span className="font-semibold">{x.total.toLocaleString()} HTG {s.paid >= x.n ? '✓' : ''}</span></div>
+                <ProgressBar value={Math.min(1, s.paid / x.n)} className="h-2" label={t('{c} sur {n} amis', { c: Math.min(s.paid, x.n), n: x.n })} />
+              </li>
+            ))}
+          </ul>
           <Button className="mt-3" variant="outline" onClick={() => void share()}><Share2 className="h-4 w-4" aria-hidden /> {t('Envoyer mon lien')}</Button>
         </div>
       </div>

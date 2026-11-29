@@ -8,7 +8,6 @@ import { convert, dateLong, moneyRaw, time } from '@/lib/format';
 import { Avatar, ButtonLink, Card, EmptyState, PageHeader, StatCard } from '@/components/ui';
 import { EventCard, EventCover } from '@/components/events';
 import { LoyaltyCard } from '@/components/LoyaltyCard';
-import { ReferralCard } from '@/components/ReferralCard';
 
 /** Tableau de bord de l'acheteur : prochain événement, billets à venir, dépenses, favoris et organisateurs suivis. */
 export default function BuyerDashboard() {
@@ -56,7 +55,6 @@ export default function BuyerDashboard() {
       )}
 
       <LoyaltyCard />
-      <ReferralCard />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label={t('Billets à venir')} value={upcoming.length} icon={<Ticket className="h-[18px] w-[18px]" />} />

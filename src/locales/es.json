@@ -2470,11 +2470,7 @@
   "Publier en story (visible 24 h)": "Publicar como historia (visible 24 h)",
   "Une story disparaît après 24 h. Vos abonnés sont prévenus.": "Una historia desaparece tras 24 h. Tus seguidores reciben un aviso.",
   "Vous êtes Fidèle": "Eres Fiel",
-  "Devenez Fidèle": "Hazte Fiel",
   "Badge valable jusqu’au {date} ({n} jours). Venez à un autre événement pour le renouveler 3 mois de plus.": "Insignia válida hasta el {date} ({n} días). Asiste a otro evento para renovarla 3 meses más.",
-  "Votre badge a pris fin : venez à un événement pour le retrouver.": "Tu insignia terminó: asiste a un evento para recuperarla.",
-  "Venez à {n} événements (billet scanné à l’entrée) sur 12 mois : encore {r}.": "Asiste a {n} eventos (boleto escaneado en la entrada) en 12 meses: faltan {r}.",
-  "{c} sur {n} événements": "{c} de {n} eventos",
   "Badge « Fidèle » sur votre profil": "Insignia «Fiel» en tu perfil",
   "Priorité sur les listes d’attente : vous êtes prévenu avant les autres": "Prioridad en las listas de espera: te avisamos antes que a los demás",
   "Rappel 7 jours avant la fin du badge": "Recordatorio 7 días antes de que termine la insignia",
@@ -2555,5 +2551,14 @@
   "Envoyez votre lien : il ouvre l’application si votre ami l’a déjà, sinon le site. Quand 3 amis ont payé un billet, vous recevez 1 000 HTG de crédit ; à 10 amis, 5 000 HTG au total. Les événements gratuits ne comptent pas.": "Envía tu enlace: abre la aplicación si tu amigo ya la tiene, si no el sitio. Cuando 3 amigos hayan pagado un boleto recibes 1000 HTG de crédito; con 10 amigos, 5000 HTG en total. Los eventos gratuitos no cuentan.",
   "{a} invité(s), dont {b} ont payé · Crédit disponible : {c} HTG": "{a} invitado(s), {b} pagaron · Crédito disponible: {c} HTG",
   "Crédit de parrainage": "Crédito de referido",
-  "Utiliser mon crédit de parrainage ({n} HTG)": "Usar mi crédito de referido ({n} HTG)"
+  "Utiliser mon crédit de parrainage ({n} HTG)": "Usar mi crédito de referido ({n} HTG)",
+  "Parrainage": "Referidos",
+  "Invitez vos amis : vous gagnez du crédit pour vos billets quand ils achètent.": "Invita a tus amigos: ganas crédito para tus boletos cuando compran.",
+  "Envoyez votre lien personnel : il ouvre l’application si votre ami l’a déjà, sinon le site.": "Envía tu enlace personal: abre la aplicación si tu amigo ya la tiene, si no el sitio.",
+  "Votre ami crée son compte avec ce lien (compte tout neuf, jamais venu à un événement).": "Tu amigo crea su cuenta con este enlace (cuenta nueva, que nunca ha ido a un evento).",
+  "Il compte quand il a payé un billet d’au moins 500 HTG, et que la période de remboursement de ce billet est terminée. Les événements gratuits ne comptent pas.": "Cuenta cuando ha pagado un boleto de al menos 500 HTG y el período de reembolso de ese boleto ha terminado. Los eventos gratuitos no cuentan.",
+  "3 amis qui ont payé : 1 000 HTG de crédit. 10 amis : 5 000 HTG au total.": "3 amigos que pagaron: 1000 HTG de crédito. 10 amigos: 5000 HTG en total.",
+  "Le crédit se dépense au paiement d’un billet (case « Utiliser mon crédit »).": "El crédito se gasta al pagar un boleto (casilla «Usar mi crédito»).",
+  "{n} amis qui ont payé": "{n} amigos que pagaron",
+  "{c} sur {n} amis": "{c} de {n} amigos"
 }

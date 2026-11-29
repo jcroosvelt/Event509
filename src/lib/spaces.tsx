@@ -1,6 +1,6 @@
 import {
   BadgeCheck, BadgePercent, BarChart3, CalendarRange, ClipboardList, Code2, Headphones, LineChart, Link2, Rocket, CreditCard, History, Receipt, CalendarDays, Flag, Gavel, LayoutDashboard, Mail, Megaphone, Percent,
-  FileText, Heart, LifeBuoy, Bell, MessageCircle, Newspaper, Repeat2, ScanLine, Settings, Ticket, Share2, Star, TrendingUp, ShieldCheck, Undo2, UserCog, Users, Wallet,
+  FileText, Gift, Heart, LifeBuoy, Bell, MessageCircle, Newspaper, Repeat2, ScanLine, Settings, Ticket, Share2, Star, TrendingUp, ShieldCheck, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 import type { NavItem } from '@/layouts/DashboardLayout';
 
@@ -26,6 +26,7 @@ export const buyerSections = (t: Translate, canBecomeOrganizer = false): MenuSec
                   ] },
                   { title: t('Compte'), items: [
                     { to: '/compte/profil', label: t('Profil'), icon: Users, perm: 'buyer' },
+                    { to: '/compte/parrainage', label: t('Parrainage'), icon: Gift, perm: 'buyer' },
                     { to: '/compte/parametres', label: t('Paramètres'), icon: Settings, perm: 'buyer' },
                     { to: '/compte/securite', label: t('Sécurité'), icon: ShieldCheck, perm: 'buyer' },
                   ] },

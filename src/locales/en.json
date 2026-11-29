@@ -2470,11 +2470,7 @@
   "Publier en story (visible 24 h)": "Post as a story (visible for 24 h)",
   "Une story disparaît après 24 h. Vos abonnés sont prévenus.": "A story disappears after 24 h. Your followers are notified.",
   "Vous êtes Fidèle": "You’re a Loyal member",
-  "Devenez Fidèle": "Become Loyal",
   "Badge valable jusqu’au {date} ({n} jours). Venez à un autre événement pour le renouveler 3 mois de plus.": "Badge valid until {date} ({n} days). Attend another event to renew it for 3 more months.",
-  "Votre badge a pris fin : venez à un événement pour le retrouver.": "Your badge has ended: attend an event to get it back.",
-  "Venez à {n} événements (billet scanné à l’entrée) sur 12 mois : encore {r}.": "Attend {n} events (ticket scanned at the door) within 12 months: {r} to go.",
-  "{c} sur {n} événements": "{c} of {n} events",
   "Badge « Fidèle » sur votre profil": "“Loyal” badge on your profile",
   "Priorité sur les listes d’attente : vous êtes prévenu avant les autres": "Priority on waitlists: you’re notified before everyone else",
   "Rappel 7 jours avant la fin du badge": "Reminder 7 days before the badge ends",
@@ -2555,5 +2551,14 @@
   "Envoyez votre lien : il ouvre l’application si votre ami l’a déjà, sinon le site. Quand 3 amis ont payé un billet, vous recevez 1 000 HTG de crédit ; à 10 amis, 5 000 HTG au total. Les événements gratuits ne comptent pas.": "Send your link: it opens the app if your friend already has it, otherwise the site. When 3 friends have paid for a ticket you get 1,000 HTG credit; at 10 friends, 5,000 HTG in total. Free events don’t count.",
   "{a} invité(s), dont {b} ont payé · Crédit disponible : {c} HTG": "{a} invited, {b} paid · Credit available: {c} HTG",
   "Crédit de parrainage": "Referral credit",
-  "Utiliser mon crédit de parrainage ({n} HTG)": "Use my referral credit ({n} HTG)"
+  "Utiliser mon crédit de parrainage ({n} HTG)": "Use my referral credit ({n} HTG)",
+  "Parrainage": "Referrals",
+  "Invitez vos amis : vous gagnez du crédit pour vos billets quand ils achètent.": "Invite your friends: you earn credit for your tickets when they buy.",
+  "Envoyez votre lien personnel : il ouvre l’application si votre ami l’a déjà, sinon le site.": "Send your personal link: it opens the app if your friend already has it, otherwise the site.",
+  "Votre ami crée son compte avec ce lien (compte tout neuf, jamais venu à un événement).": "Your friend creates their account with this link (brand-new account, never been to an event).",
+  "Il compte quand il a payé un billet d’au moins 500 HTG, et que la période de remboursement de ce billet est terminée. Les événements gratuits ne comptent pas.": "They count once they have paid for a ticket of at least 500 HTG and that ticket’s refund period is over. Free events don’t count.",
+  "3 amis qui ont payé : 1 000 HTG de crédit. 10 amis : 5 000 HTG au total.": "3 friends who paid: 1,000 HTG credit. 10 friends: 5,000 HTG in total.",
+  "Le crédit se dépense au paiement d’un billet (case « Utiliser mon crédit »).": "Credit is spent when paying for a ticket (“Use my credit” box).",
+  "{n} amis qui ont payé": "{n} friends who paid",
+  "{c} sur {n} amis": "{c} of {n} friends"
 }
