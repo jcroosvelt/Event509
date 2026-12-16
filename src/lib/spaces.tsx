@@ -12,9 +12,9 @@ export interface MenuSection { title?: string; items: NavItem[] }
 export const buyerSections = (t: Translate, canBecomeOrganizer = false): MenuSection[] => [
                   { items: [
                     { to: '/compte', label: t('Tableau de bord'), icon: LayoutDashboard, end: true, perm: 'buyer' },
-                    { to: '/compte/billets', label: t('Mes billets'), icon: Ticket, perm: 'buyer' },
+                    { to: '/billets', label: t('Mes billets'), icon: Ticket, perm: 'buyer' },
                     { to: '/compte/achats', label: t('Historique des achats'), icon: Receipt, perm: 'buyer' },
-                    { to: '/compte/favoris', label: t('Favoris'), icon: Heart, perm: 'buyer' },
+                    { to: '/favoris', label: t('Favoris'), icon: Heart, perm: 'buyer' },
                   ] },
                   { title: t('Après l’achat'), items: [
                     { to: '/compte/remboursements', label: t('Remboursements'), icon: Undo2, perm: 'buyer' },

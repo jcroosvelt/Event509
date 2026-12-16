@@ -5,7 +5,7 @@ import { Badge, IconButton } from '@/components/ui';
 import { ApkMenuLink } from '@/components/AppInstall';
 import { useApp } from '@/store/app';
 import { cx } from '@/lib/format';
-import { can, hasOrganizerAccess, homePath } from '@/lib/permissions';
+import { can, hasOrganizerAccess } from '@/lib/permissions';
 import { A, O, adminSections, buyerSections, organizerSections, type MenuSection } from '@/lib/spaces';
 
 /** Pastilles de couleur du menu : une teinte stable par entrée. */
@@ -91,7 +91,8 @@ export function AccountSheet({ open, onClose, sections, base, title }: { open: b
     ...(hasOrganizerAccess(user) ? [{ to: O, label: t('Organisateur') }] : []),
     ...(can(user, 'admin') ? [{ to: A, label: t('Administration') }] : []),
   ];
-  const current = base ?? (pathname.startsWith(A) && can(user, 'admin') ? A : pathname.startsWith(O) && hasOrganizerAccess(user) ? O : pathname.startsWith('/compte') ? '/compte' : homePath(user));
+  // Hors espace organisateur et administration (site public, fil, billets, favoris, Mon espace), c'est toujours le même menu : celui du membre, comme la barre du bas
+  const current = base ?? (pathname.startsWith(A) && can(user, 'admin') ? A : pathname.startsWith(O) && hasOrganizerAccess(user) ? O : '/compte');
   const own = current === A ? adminSections(t) : current === O ? organizerSections(t) : buyerSections(t, !hasOrganizerAccess(user));
   const menu: ReactNode = <AccountNav sections={sections ?? own} title={title ?? spaces.find((s) => s.to === current)?.label ?? t('Mon espace')} onNavigate={onClose} />;
   return (

@@ -14,9 +14,9 @@ export default function Profile() {
   if (!user) return null;
 
   const links: { to: string; i: typeof Ticket; l: string; tone: Tone }[] = [
-    { to: '/compte/billets', i: Ticket, l: t('Mes billets'), tone: 'orange' },
+    { to: '/billets', i: Ticket, l: t('Mes billets'), tone: 'orange' },
     { to: '/compte/achats', i: Receipt, l: t('Historique des achats'), tone: 'brand' },
-    { to: '/compte/favoris', i: Heart, l: t('Favoris'), tone: 'red' },
+    { to: '/favoris', i: Heart, l: t('Favoris'), tone: 'red' },
     { to: '/fil', i: Newspaper, l: t('Fil d’actualité'), tone: 'brand' },
     { to: '/compte/notifications', i: Bell, l: t('Notifications'), tone: 'amber' },
     { to: '/revente', i: Repeat2, l: t('Billets en revente'), tone: 'green' },

@@ -65,7 +65,7 @@ export default function BuyerDashboard() {
 
       {upcomingEvents.length > 1 && (
         <section aria-labelledby="h-up">
-          <div className="mb-3 flex items-center justify-between"><h2 id="h-up" className="text-lg font-extrabold">{t('Mes prochains événements')}</h2><Link to="/compte/billets" className="text-sm font-semibold text-brand-ink">{t('Tous mes billets')}</Link></div>
+          <div className="mb-3 flex items-center justify-between"><h2 id="h-up" className="text-lg font-extrabold">{t('Mes prochains événements')}</h2><Link to="/billets" className="text-sm font-semibold text-brand-ink">{t('Tous mes billets')}</Link></div>
           <ul className="space-y-2">
             {upcomingEvents.slice(1, 5).map(({ event: e, ticket }) => (
               <li key={e!.id}>
@@ -103,7 +103,7 @@ export default function BuyerDashboard() {
 
       {favEvents.length > 0 && (
         <section aria-labelledby="h-fav">
-          <div className="mb-3 flex items-center justify-between"><h2 id="h-fav" className="text-lg font-extrabold">{t('Vos favoris à venir')}</h2><Link to="/compte/favoris" className="text-sm font-semibold text-brand-ink">{t('Tout voir')}</Link></div>
+          <div className="mb-3 flex items-center justify-between"><h2 id="h-fav" className="text-lg font-extrabold">{t('Vos favoris à venir')}</h2><Link to="/favoris" className="text-sm font-semibold text-brand-ink">{t('Tout voir')}</Link></div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{favEvents.map((e) => <EventCard key={e.id} event={e} />)}</div>
         </section>
       )}
