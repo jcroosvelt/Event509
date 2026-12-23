@@ -1,0 +1,34 @@
+# Direct en ligne (stream)
+
+## Pour l'organisateur
+1. Événement « En ligne » ou « Hybride ». En hybride, chaque billet est « Sur place », « En ligne » ou les deux.
+2. Choisir la source de la vidéo :
+
+| Source | Ce qu'il faut saisir | Lecture sur EVENT509 |
+|---|---|---|
+| YouTube Live | le lien du direct | dans la page, chat à côté |
+| Vimeo, Facebook Live, Twitch | le lien | dans la page |
+| Flux HLS (`.m3u8`) ou fichier MP4 | le lien | lecteur EVENT509 |
+| Zoom, Google Meet | le lien | bouton « Rejoindre », chat EVENT509 |
+| Régie / OBS | rien (si la régie est activée) | lecteur EVENT509, lien signé |
+
+3. Sur la page du direct, « Régler le direct » : démarrer, terminer, message épinglé, mode lent, rediffusion, réglages de la régie.
+
+## Régie, OBS, vMix, encodeurs
+- Sans la régie intégrée : OBS diffuse vers YouTube Live (ou Vimeo, ou votre serveur) et on colle le lien.
+- Avec la régie intégrée : « Régler le direct » → « Afficher les réglages de diffusion » : serveur RTMPS + clé (OBS : Paramètres → Flux →
+  Personnalisé), ou SRT pour un encodeur matériel. Témoin « Image reçue », changement de clé si elle a circulé.
+- Image : H.264, son AAC, débit constant 2,5 à 6 Mbit/s, image clé toutes les 2 à 4 s. Comptez 10 à 30 s de décalage.
+- L'équipe voit l'image avant les spectateurs : ils n'y ont accès que 15 minutes avant l'heure, ou au démarrage manuel.
+
+## Activer la régie intégrée (propriétaire de la plateforme)
+Créer un compte Cloudflare, activer **Stream** (payant : stockage des enregistrements et minutes regardées, voir les tarifs Cloudflare),
+créer un jeton d'API limité à « Stream : Edit », puis ajouter dans Vercel (Production) `CLOUDFLARE_STREAM_ACCOUNT_ID`,
+`CLOUDFLARE_STREAM_API_TOKEN`, `CLOUDFLARE_STREAM_CUSTOMER_CODE` et redéployer. Ces valeurs ne se mettent jamais dans Git ni dans une
+conversation. Non essayé avec un vrai compte : les échanges avec le service sont testés avec une imitation.
+
+## Sécurité et limites
+- L'adresse de la vidéo n'est envoyée qu'aux détenteurs d'un billet en ligne et à l'équipe ; un billet = un écran à la fois.
+- Une personne qui a un billet peut tout de même recopier un lien YouTube ou HLS public. Seule la régie intégrée donne un lien qui expire.
+- Présence, chat et réactions passent par des requêtes régulières (3 à 10 s) : à surveiller au-delà de quelques centaines de spectateurs.
+- Les sessions et dates récurrentes d'un événement partagent le même direct.

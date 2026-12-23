@@ -41,6 +41,8 @@ export interface TicketType {
   maxPerOrder: number;
   groupSize?: number; // pour les billets groupe
   description?: string;
+  /** Ce que donne le billet : l'entrée sur place, le direct en ligne, ou les deux. Absent (anciens billets) : les deux. */
+  access?: 'venue' | 'online' | 'both';
   /** Paliers de prix dégressifs : le premier palier encore ouvert donne le prix, sinon `price`. */
   tiers?: PriceTier[];
   /** Remplis seulement à l'affichage (withTierPrices) : prix normal, billets restants et fin du palier en cours. */
@@ -89,7 +91,8 @@ export interface EventItem {
   sessions?: Session[];
   recurring?: 'weekly' | 'monthly' | null;
   venue: Venue | null;
-  online?: { platform: string; url: string } | null;
+  /** Direct en ligne. `url` est vide pour le public : seule la route du direct la donne, aux détenteurs d'un billet « en ligne ». */
+  online?: { platform: string; url: string; /** La vidéo vient de la régie (OBS, encodeur), pas d'un lien. */ regie?: boolean } | null;
   currency: Currency;
   tickets: TicketType[];
   organizerId: string;
@@ -242,6 +245,8 @@ export interface Attendee {
   /** Place numérotée et session, pour les vérifier à l'entrée. */
   seat?: string;
   sessionLabel?: string;
+  /** Billet « en ligne seulement » d'un événement hybride : refusé à l'entrée sur place. */
+  onlineOnly?: boolean;
 }
 
 export interface RefundRequest {

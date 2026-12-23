@@ -94,9 +94,11 @@ export default function Checkout() {
     const l = lines.find((x) => x.tt.id === id)!;
     return l.qty * (l.tt.groupSize ?? 1);
   };
-  const currentLine = activeLine || lines[0]?.tt.id;
+  const currentLine = activeLine || lines.find((l) => l.tt.access !== 'online')?.tt.id || lines[0]?.tt.id;
   const allSeats = Object.values(seats).flat();
-  const seatsOk = !ev.seated || lines.every((l) => (seats[l.tt.id]?.length ?? 0) === needed(l.tt.id));
+  // Un billet en ligne n'a pas de place dans la salle
+  const seatLines = ev.seated ? lines.filter((l) => l.tt.access !== 'online') : [];
+  const seatsOk = seatLines.every((l) => (seats[l.tt.id]?.length ?? 0) === needed(l.tt.id));
 
   const c = (v: number) => Math.round(convert(v, ev.currency, currency) * 100) / 100;
   const subtotal = c(lines.reduce((a, l) => a + l.qty * l.tt.price, 0));
@@ -141,7 +143,7 @@ export default function Checkout() {
     try {
       const { order, tickets, accessKey, emailSent, payUrl } = await createOrder({
         eventId: ev.id,
-        items: lines.map((l) => ({ ticketTypeId: l.tt.id, qty: l.qty, seats: ev.seated ? seats[l.tt.id] : undefined })),
+        items: lines.map((l) => ({ ticketTypeId: l.tt.id, qty: l.qty, seats: seatLines.includes(l) ? seats[l.tt.id] : undefined })),
         promo,
         method: isFree ? 'card' : method,
         currency,
@@ -217,16 +219,16 @@ export default function Checkout() {
         className="grid gap-6 lg:grid-cols-[1fr_380px] [&>*]:min-w-0"
       >
         <div className="space-y-6">
-          {ev.seated && (
+          {seatLines.length > 0 && (
             <Card id="places">
               {step(t('Choisissez vos places'))}
-              {lines.length > 1 && (
+              {seatLines.length > 1 && (
                 <Segmented
                   label={t('Type de billet')}
                   className="mb-4"
                   value={currentLine}
                   onChange={setActiveLine}
-                  options={lines.map((l) => ({ value: l.tt.id, label: `${l.tt.name} (${seats[l.tt.id]?.length ?? 0}/${needed(l.tt.id)})` }))}
+                  options={seatLines.map((l) => ({ value: l.tt.id, label: `${l.tt.name} (${seats[l.tt.id]?.length ?? 0}/${needed(l.tt.id)})` }))}
                 />
               )}
               <SeatMap
@@ -242,7 +244,7 @@ export default function Checkout() {
                 }}
               />
               <p className={cx('mt-3 text-center text-sm', seatErr ? 'font-semibold text-red-600' : 'text-ink-muted')} role={seatErr ? 'alert' : undefined} aria-live="polite">
-                {seatErr || t('{n}/{m} place(s) choisie(s)', { n: allSeats.length, m: lines.reduce((a, l) => a + needed(l.tt.id), 0) })}
+                {seatErr || t('{n}/{m} place(s) choisie(s)', { n: allSeats.length, m: seatLines.reduce((a, l) => a + needed(l.tt.id), 0) })}
                 {allSeats.length > 0 && !seatErr ? ` : ${allSeats.join(', ')}` : ''}
               </p>
             </Card>

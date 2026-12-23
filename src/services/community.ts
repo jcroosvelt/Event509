@@ -29,7 +29,7 @@ export const myWaitlist = (eventId: string) => http<WaitEntry[]>(`/events/${enco
 export const joinWaitlist = (eventId: string, ticketTypeId: string, qty = 1) => http<WaitEntry & { position: number }>(`/events/${encodeURIComponent(eventId)}/waitlist`, { method: 'POST', body: JSON.stringify({ ticketTypeId, qty }) });
 export const leaveWaitlist = (eventId: string, ticketTypeId: string) => http<null>(`/events/${encodeURIComponent(eventId)}/waitlist?ticketTypeId=${encodeURIComponent(ticketTypeId)}`, { method: 'DELETE' });
 
-export type ReportKind = 'comment' | 'photo' | 'message' | 'post' | 'pcomment';
+export type ReportKind = 'comment' | 'photo' | 'message' | 'post' | 'pcomment' | 'live';
 export const REPORT_REASONS = ['spam', 'abuse', 'inappropriate', 'scam', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export const reportContent = (kind: ReportKind, targetId: string, reason: ReportReason, note?: string) =>

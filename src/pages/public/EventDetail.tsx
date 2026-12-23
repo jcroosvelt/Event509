@@ -25,6 +25,8 @@ import NotFound from './NotFound';
 import type { Report, TicketType } from '@/types';
 import { intlLocale } from '@/lib/i18n';
 import { withTierPrices } from '@/lib/pricing';
+import { accessLabel, ticketAccess } from '@/lib/video';
+import { LiveCard } from '@/components/live/LiveCard';
 import { InviteBanner } from '@/components/InviteFriend';
 import { StoriesBar } from '@/components/Stories';
 import { getEventStories, type StoryGroup } from '@/services/community';
@@ -193,6 +195,8 @@ export default function EventDetail() {
             <EventGoing eventId={ev.id} open={ev.status === 'published' && ev.end >= new Date().toISOString().slice(0, 16)} onInvite={() => setShareOpen(true)} />
           </div>
 
+          {ev.online && ev.status !== 'cancelled' && <LiveCard ev={ev} onBuy={() => document.getElementById('h-tickets')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />}
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Card className="flex items-start gap-3 p-4">
               <IconBadge tone="brand"><CalendarDays className="h-[18px] w-[18px]" /></IconBadge>
@@ -206,7 +210,7 @@ export default function EventDetail() {
               <IconBadge tone={ev.venue ? 'orange' : 'violet'}>{ev.venue ? <MapPin className="h-[18px] w-[18px]" /> : <MonitorPlay className="h-[18px] w-[18px]" />}</IconBadge>
               <div className="min-w-0">
                 <div className="text-sm font-bold">{ev.venue?.name ?? t('En ligne — {platform}', { platform: ev.online?.platform ?? '' })}</div>
-                <div className="text-sm text-ink-muted">{ev.venue ? `${ev.venue.address}, ${ev.venue.city}` : t('Lien envoyé après inscription')}</div>
+                <div className="text-sm text-ink-muted">{ev.venue ? `${ev.venue.address}, ${ev.venue.city}` : t('À regarder ici, avec un billet')}</div>
                 {ev.venue && (
                   <a className="mt-1 inline-block text-xs font-semibold text-brand-ink" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${ev.venue.name} ${ev.venue.city}`)}`}>
                     {t('Ouvrir dans Maps')}<span className="sr-only"> ({t('nouvel onglet')})</span>
@@ -282,16 +286,6 @@ export default function EventDetail() {
             </section>
           )}
 
-          {ev.online && (
-            <Card className="flex items-start gap-3 !bg-violet-50/60">
-              <IconBadge tone="violet"><MonitorPlay className="h-[18px] w-[18px]" /></IconBadge>
-              <div>
-                <div className="font-bold">{t('Diffusion en direct sur {platform}', { platform: ev.online.platform })}</div>
-                <p className="text-sm text-ink-soft">{t('Le lien de streaming privé apparaît dans votre billet et vous est envoyé par email et WhatsApp 1 h avant le début.')}</p>
-              </div>
-            </Card>
-          )}
-
           <Card className="flex items-center gap-4">
             <IconBadge tone="green"><Users className="h-[18px] w-[18px]" /></IconBadge>
             <div className="flex-1">
@@ -337,6 +331,7 @@ export default function EventDetail() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold">{tt.name}</span>
                           <Badge tone={kindLabel[tt.kind].tone}>{t(kindLabel[tt.kind].label)}</Badge>
+                          {ev.venue && ev.online && <Badge tone="violet">{t(accessLabel[ticketAccess(ev, tt)])}</Badge>}
                         </div>
                         {tt.description && <p className="mt-1 text-xs text-ink-muted">{tt.description}</p>}
                         <div className="mt-2 flex flex-wrap items-baseline gap-2">
@@ -473,7 +468,8 @@ function PracticalInfo({ ev }: { ev: import('@/types').EventItem }) {
   const dur = mins >= 1440 ? t('{n} jour(s)', { n: Math.round(mins / 1440) }) : mins >= 60 ? t('{h} h {m} min', { h: Math.floor(mins / 60), m: mins % 60 }) : t('{m} min', { m: mins });
   const refund = eventRefundDays(ev);
   const faq: [string, string][] = [
-    [t('Comment entrer ?'), ev.online ? t('Le lien de l’événement est envoyé après l’achat et reste dans votre billet.') : t('Présentez le QR code de votre billet à l’entrée, depuis votre téléphone (même sans connexion) ou imprimé. Chaque billet a son propre QR et n’est valable qu’une fois.')],
+    [t('Comment entrer ?'), ev.online && !ev.venue ? t('Ouvrez cette page avec le compte utilisé pour l’achat et touchez « Regarder le live ». Le chat est à côté de la vidéo.') : t('Présentez le QR code de votre billet à l’entrée, depuis votre téléphone (même sans connexion) ou imprimé. Chaque billet a son propre QR et n’est valable qu’une fois.')],
+    ...(ev.online && ev.venue ? [[t('Et si je ne peux pas venir ?'), t('Un billet « En ligne » permet de regarder le direct sur cette page, sur un écran à la fois par billet. Il ne donne pas l’entrée sur place.')] as [string, string]] : []),
     [t('Puis-je offrir ou transférer un billet ?'), t('Oui : depuis votre billet, invitez un ami (il reçoit son propre billet avec un nouveau QR) ou transférez-le par e-mail.')],
     [t('Puis-je être remboursé ?'), refund === 0 ? t('Aucun remboursement, sauf si l’événement est annulé : dans ce cas tout le monde est remboursé automatiquement.') : t('Oui, jusqu’à {n} jour(s) avant l’événement. Si l’événement est annulé, vous êtes remboursé automatiquement.', { n: refund })],
     [t('Le prix peut-il changer ?'), t('Certains billets ont des tarifs de lancement : le prix augmente à une date ou quand le nombre de billets à ce prix est atteint.')],

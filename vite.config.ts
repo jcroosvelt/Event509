@@ -35,13 +35,14 @@ function absoluteSocialImage(): Plugin {
  */
 function previewSecurityHeaders(): Plugin {
   const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
-  const strict = cfg.headers.find((h) => h.source === '/((?!widget/).*)');
+  const strict = cfg.headers.find((h) => h.source === '/((?!widget/|direct/).*)');
   const widget = cfg.headers.find((h) => h.source === '/widget/(.*)');
+  const direct = cfg.headers.find((h) => h.source === '/direct/(.*)');
   return {
     name: 'e509-preview-security-headers',
     configurePreviewServer(server) {
       server.middlewares.use((req, res, next) => {
-        const rule = (req.url ?? '').startsWith('/widget/') ? widget : strict;
+        const rule = (req.url ?? '').startsWith('/widget/') ? widget : (req.url ?? '').startsWith('/direct/') ? direct : strict;
         for (const h of rule?.headers ?? []) res.setHeader(h.key, h.value);
         next();
       });
@@ -64,17 +65,20 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        // Le moteur vidéo (600 Ko) n'est téléchargé que par les spectateurs d'un direct, jamais d'avance
+        globIgnores: ['**/hls-*.js'],
         navigateFallback: '/index.html',
         // Les pages événement pré-rendues (aperçus de partage) restent servies telles quelles
         // /app/ : l'APK et sa fiche de version se téléchargent tels quels ; /.well-known/ : fichier des liens profonds
         // /widget/ : encadrable par d'autres sites, il doit toujours venir du réseau avec ses propres en-têtes (la copie du cache porterait ceux des pages ordinaires, qui interdisent l'encadrement)
-        navigateFallbackDenylist: [/^\/api\//, /^\/app\//, /^\/\.well-known\//, /^\/widget\//],
+        // /direct/ : page du direct, dont la politique de contenu autorise les serveurs vidéo (jamais les autres pages)
+        navigateFallbackDenylist: [/^\/api\//, /^\/app\//, /^\/\.well-known\//, /^\/widget\//, /^\/direct\//],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
             // Futures réponses de l'API : réseau d'abord, cache en secours hors ligne
             // Seulement le catalogue public : les données de compte ne sont jamais gardées dans le cache
-            urlPattern: ({ url }) => url.pathname === '/api/bootstrap' || url.pathname.startsWith('/api/events/'),
+            urlPattern: ({ url }) => url.pathname === '/api/bootstrap' || (url.pathname.startsWith('/api/events/') && !url.pathname.includes('/stream')),
             handler: 'NetworkFirst',
             options: { cacheName: 'api', networkTimeoutSeconds: 4, expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 3600 } },
           },

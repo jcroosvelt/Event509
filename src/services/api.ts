@@ -1056,7 +1056,7 @@ export async function eventLive(eventId: string): Promise<LiveEntries | null> {
 
 export type TicketCheck =
   | { ok: true; attendee: Attendee }
-  | { ok: false; reason: 'unknown' | 'used' | 'wrong_event' | 'inactive'; attendee?: Attendee };
+  | { ok: false; reason: 'unknown' | 'used' | 'wrong_event' | 'inactive' | 'online_only'; attendee?: Attendee };
 
 /** Recherche d'un billet à l'entrée, sans rien modifier : l'organisateur vérifie qui entre, puis valide. */
 export async function lookupTicket(code: string, eventId?: string): Promise<TicketCheck> {

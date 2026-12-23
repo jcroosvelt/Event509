@@ -59,10 +59,10 @@ export const events: EventItem[] = [
     seatMap: { rows: 10, cols: 16, aisleAfter: 8, zones: [{ ticketTypeId: 't2c', fromRow: 0, toRow: 1 }, { ticketTypeId: 't2b', fromRow: 2, toRow: 7 }, { ticketTypeId: 't2a', fromRow: 8, toRow: 9 }], blocked: [] },
     views: 9310, featured: true, tags: ['Hybride', '2 jours'],
     tickets: [
-      T('t2a', 'Étudiant', 'paid', 1000, 400, 288, { description: "Carte d'étudiant exigée à l'entrée" }),
-      T('t2b', 'Pass 2 jours', 'paid', 3500, 600, 341),
-      T('t2c', 'Pass VIP + dîner', 'vip', 9000, 80, 51, { maxPerOrder: 2 }),
-      T('t2d', 'Accès en ligne', 'free', 0, 5000, 1820, { description: 'Lien de streaming envoyé par email' }),
+      T('t2a', 'Étudiant', 'paid', 1000, 400, 288, { description: "Carte d'étudiant exigée à l'entrée", access: 'venue' }),
+      T('t2b', 'Pass 2 jours', 'paid', 3500, 600, 341, { access: 'venue' }),
+      T('t2c', 'Pass VIP + dîner', 'vip', 9000, 80, 51, { access: 'venue', maxPerOrder: 2 }),
+      T('t2d', 'Accès en ligne', 'free', 0, 5000, 1820, { access: 'online', description: 'Direct et chat sur la page de l’événement' }),
     ],
   },
   {

@@ -29,6 +29,8 @@ import { postRoutes, sweepStories } from './posts.js';
 import { LOYAL_GIFT_MAX_HTG } from './loyalty.js';
 import { assessOrder, ipHashOf, recordSignal } from './fraud.js';
 import { claimReferral, creditBalance, loyaltyEnding, loyaltyOf, referralOf, syncAllReferralCredits } from './loyalty.js';
+import { regieAvailable } from './regie.js';
+import { doorTypes, givesOnline, NOT_ONLINE_ONLY_SQL, streamRoutes } from './stream.js';
 import { communityRoutes, notifyWaitlist, sweepWaitlists } from './community.js';
 import { devApiRoutes, fireWebhooks } from './devapi.js';
 import { appReleaseRoutes } from './apprelease.js';
@@ -231,6 +233,15 @@ function publicEvent(e: EventItem, u?: UserRow | null): EventItem {
   return { ...e, online: { platform: e.online.platform, url: '' } };
 }
 const PAID_ORDER = ['paid', 'partially_refunded'];
+/**
+ * Événement joint à une commande payée : l'adresse réelle de la vidéo n'est jamais donnée (elle ne sort que par la route du direct).
+ * Un billet « en ligne » reçoit à la place l'adresse de la page du direct, que les anciennes versions de l'application savent ouvrir.
+ */
+function orderEvent(e: EventItem, tickets: IssuedTicket[], u?: UserRow | null): EventItem {
+  if (!e.online) return e;
+  const ok = tickets.some((t) => ['valid', 'used'].includes(t.status) && givesOnline(e, t.ticketTypeId));
+  return { ...publicEvent(e, u), online: { platform: e.online.platform, regie: e.online.regie, url: ok ? `${siteUrl()}/direct/${e.slug}` : '' } };
+}
 
 /** Billets d'un type dans une commande. */
 const qtyOf = (o: Order, ticketTypeId: string) => o.items.filter((i) => i.ticketTypeId === ticketTypeId).reduce((a, i) => a + i.qty, 0);
@@ -251,9 +262,11 @@ async function orgName(id: string) {
 
 /** Billet → ligne de participant (vue organisateur). */
 function toAttendee(t: IssuedTicket & { phone?: string; purchasedAt?: string; amount?: number }, ev?: EventItem): Attendee {
+  const tt = ev?.tickets.find((x) => x.id === t.ticketTypeId);
   return {
+    ...(ev?.venue && tt?.access === 'online' ? { onlineOnly: true } : {}),
     id: t.id, eventId: t.eventId, name: t.holderName, email: t.holderEmail, phone: t.phone ?? '',
-    ticketType: ev?.tickets.find((x) => x.id === t.ticketTypeId)?.name ?? t.ticketTypeId,
+    ticketType: tt?.name ?? t.ticketTypeId,
     orderId: t.orderId, checkedIn: t.status === 'used', checkedInAt: t.checkedInAt,
     purchasedAt: t.purchasedAt ?? '', amount: t.amount ?? 0, code: t.code, seat: t.seat, sessionLabel: t.sessionLabel,
   };
@@ -676,8 +689,8 @@ const createOrder: Handler = async (c) => {
         if (qty > tt!.maxPerOrder) fail(422, `Maximum ${tt!.maxPerOrder} billets « ${tt!.name} » par commande`);
         if (tt!.sold + qty > tt!.quota) fail(409, `Plus assez de billets « ${tt!.name} »`);
         if (new Date(tt!.salesEnd) < now) fail(409, `La vente des billets « ${tt!.name} » est terminée`);
-        const seats = ev!.seated ? (it.seats ?? []).map((s) => str(s, 10)) : undefined;
-        if (ev!.seated && seats!.length !== qty * (tt!.groupSize ?? 1)) fail(422, 'Choisissez toutes vos places');
+        const seats = ev!.seated && tt!.access !== 'online' ? (it.seats ?? []).map((s) => str(s, 10)) : undefined;
+        if (seats && seats.length !== qty * (tt!.groupSize ?? 1)) fail(422, 'Choisissez toutes vos places');
         // Tarif dégressif : le prix est celui du palier en vigueur à cet instant (calculé ici, jamais envoyé par l'écran)
         const a = activeTier(tt!, now.getTime());
         if (a.tier && a.left !== undefined && qty > a.left) fail(409, `Il ne reste que ${a.left} billet(s) « ${tt!.name} » à ce prix : réduisez la quantité`);
@@ -991,7 +1004,7 @@ const getOrder: Handler = async (c) => {
   const r = await orderAccess(c, c.params.id, str(c.query.k, 60));
   const tickets = await docs<IssuedTicket>(`select data from tickets where order_id = $1 order by id`, [c.params.id]);
   const ev = await eventById(r.data.eventId);
-  return { order: r.data, tickets, event: ev && (PAID_ORDER.includes(r.data.status) ? ev : publicEvent(ev, c.user)), claimed: !!r.user_id };
+  return { order: r.data, tickets, event: ev && (PAID_ORDER.includes(r.data.status) ? orderEvent(ev, tickets, c.user) : publicEvent(ev, c.user)), claimed: !!r.user_id };
 };
 
 /** Rattacher une commande passée sans compte au compte connecté : la clé du lien prouve que la commande est bien la sienne. */
@@ -1294,15 +1307,19 @@ const saveEvent: Handler = async (c) => {
     for (const k of ['salesStart', 'salesEnd'] as const) if (t[k] !== undefined && Number.isNaN(Date.parse(String(t[k])))) fail(422, 'Date de vente invalide');
     const tiers = cleanTiers(t.tiers, Number(t.quota));
     if (tiers.error) fail(422, tiers.error);
+    if (t.access !== undefined && !['venue', 'online', 'both'].includes(t.access)) fail(422, 'Accès du billet invalide');
   }
   if (new Set(e.tickets.map((t) => t.id)).size !== e.tickets.length) fail(422, 'Identifiants de billets en double');
   if (Number.isNaN(Date.parse(String(e.start))) || Number.isNaN(Date.parse(String(e.end)))) fail(422, 'Dates de l’événement invalides');
   // Lien de l'événement en ligne : https seulement (il est affiché comme lien cliquable aux participants)
   let online = e.online ?? null;
   if (online) {
-    const url = safeWebUrl(online.url, { httpsOnly: true });
-    if (!url) fail(422, 'Adresse de l’événement en ligne invalide (https://…)');
-    online = { platform: str(online.platform, 40), url: url! };
+    // Régie (OBS, encodeur) : pas de lien à saisir, si la plateforme a activé la réception vidéo
+    const regie = online.regie === true && regieAvailable();
+    const url = regie ? '' : safeWebUrl(online.url, { httpsOnly: true });
+    if (!regie && !url) fail(422, 'Adresse de l’événement en ligne invalide (https://…)');
+    online = { platform: str(online.platform, 40), url: url!, ...(regie ? { regie: true } : {}) };
+    if (e.venue && e.tickets.every((t) => t.access === 'venue')) fail(422, 'Ajoutez au moins un billet qui donne accès au direct en ligne');
   }
   const existing = await one<{ organizer_id: string; data: EventItem }>(`select organizer_id, data from events where id = $1`, [e.id]);
   if (existing && existing.organizer_id !== orgId && c.user!.role !== 'admin') fail(403, 'Cet événement appartient à un autre organisateur');
@@ -1326,7 +1343,7 @@ const saveEvent: Handler = async (c) => {
     venue: e.venue ? { ...e.venue, country: /^[A-Z]{2}$/.test(String(e.venue.country ?? '')) ? e.venue.country : undefined } : null,
     // Les ventes et les vues sont tenues par le serveur, pas par le formulaire
     views: existing?.data.views ?? 0,
-    tickets: e.tickets.map((t) => ({ ...t, sold: existing?.data.tickets.find((x) => x.id === t.id)?.sold ?? 0, regularPrice: undefined, tierLeft: undefined, tierUntil: undefined, tiers: t.kind === 'free' ? undefined : cleanTiers(t.tiers, Number(t.quota)).tiers })),
+    tickets: e.tickets.map((t) => ({ ...t, sold: existing?.data.tickets.find((x) => x.id === t.id)?.sold ?? 0, access: e.venue && online ? t.access : undefined, regularPrice: undefined, tierLeft: undefined, tierUntil: undefined, tiers: t.kind === 'free' ? undefined : cleanTiers(t.tiers, Number(t.quota)).tiers })),
     // Délai de remboursement (jours avant l'événement, 0 = aucun remboursement) : entier de 0 à 30, sinon le délai par défaut
     refundDays: typeof e.refundDays === 'number' && Number.isInteger(e.refundDays) && e.refundDays >= 0 && e.refundDays <= MAX_REFUND_DAYS ? e.refundDays : undefined,
     commentsEnabled: e.commentsEnabled === false ? false : undefined,
@@ -1542,7 +1559,7 @@ const checkin: Handler = async (c) => {
   const done = await one<{ data: IssuedTicket }>(
     `update tickets t set status = 'used', checked_in_at = now(),
        data = t.data || jsonb_build_object('status', 'used', 'checkedInAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'checkedInBy', $4::text, 'checkedInByName', $5::text)
-     from events e where e.id = t.event_id and e.organizer_id = $1 and t.code = $2 and t.status = 'valid' and ($3 = '' or t.event_id = $3)
+     from events e where e.id = t.event_id and e.organizer_id = $1 and t.code = $2 and t.status = 'valid' and ($3 = '' or t.event_id = $3) and ${NOT_ONLINE_ONLY_SQL}
      returning t.data`, [orgId, code, eventId, c.user!.id, ((c.user!.data.name as string) ?? c.user!.email).slice(0, 80)]);
   const ev = async (id: string) => (await eventById(id)) ?? undefined;
   if (done) {
@@ -1555,6 +1572,8 @@ const checkin: Handler = async (c) => {
   if (!t) return { ok: false, reason: 'unknown' };
   const a = toAttendee(t, await ev(t.eventId));
   if (eventId && t.eventId !== eventId) return { ok: false, reason: 'wrong_event', attendee: a };
+  // Billet « en ligne seulement » : il ne donne pas l'entrée sur place
+  if (a.onlineOnly) return { ok: false, reason: 'online_only', attendee: a };
   if (t.status === 'used') return { ok: false, reason: 'used', attendee: a };
   return { ok: false, reason: 'inactive', attendee: a };
 };
@@ -1613,7 +1632,7 @@ const checkinSync: Handler = async (c) => {
     const done = await one<{ data: IssuedTicket }>(
       `update tickets t set status = 'used', checked_in_at = to_timestamp($6::double precision / 1000.0),
          data = t.data || jsonb_build_object('status', 'used', 'checkedInAt', to_char(to_timestamp($6::double precision / 1000.0) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'checkedInBy', $4::text, 'checkedInByName', $5::text, 'checkedInOffline', true)
-       from events e where e.id = t.event_id and e.organizer_id = $1 and t.code = $2 and t.status = 'valid' and ($3 = '' or t.event_id = $3)
+       from events e where e.id = t.event_id and e.organizer_id = $1 and t.code = $2 and t.status = 'valid' and ($3 = '' or t.event_id = $3) and ${NOT_ONLINE_ONLY_SQL}
        returning t.data`, [orgId, scan.code, s.eventId, u.id, agentName, s.at]);
     if (done) {
       await fireWebhooks(orgId, 'ticket.checked_in', { ticketId: done.data.id, eventId: done.data.eventId, checkedInAt: done.data.checkedInAt });
@@ -1623,6 +1642,7 @@ const checkinSync: Handler = async (c) => {
     const t = (await docs<IssuedTicket & { checkedInByName?: string }>(`select t.data from tickets t join events e on e.id = t.event_id where e.organizer_id = $1 and t.code = $2`, [orgId, scan.code]))[0];
     if (!t) { results.push({ code: scan.code, result: 'unknown' }); continue; }
     if (s.eventId && t.eventId !== s.eventId) { results.push({ code: scan.code, result: 'wrong_event' }); continue; }
+    if (ev0.venue && ev0.tickets.find((x) => x.id === t.ticketTypeId)?.access === 'online') { results.push({ code: scan.code, result: 'invalid', reason: 'online_only' }); continue; }
     if (t.status === 'used') {
       await db().query(`insert into checkin_conflicts (id, event_id, ticket_id, by_user, at, first_at, first_by) values ($1,$2,$3,$4,to_timestamp($5::double precision / 1000.0),$6,$7)`,
         [newId('cc'), t.eventId, t.id, u.id, s.at, t.checkedInAt ?? null, t.checkedInByName ?? null]);
@@ -1646,7 +1666,8 @@ const eventLive: Handler = async (c) => {
   const rows = await all<{ type_id: string; status: string; n: string }>(
     `select t.data->>'ticketTypeId' as type_id, t.status, count(*) as n from tickets t
      where t.event_id = $1 and t.status in ('valid','used','resale') group by 1, 2`, [ev.id]);
-  const types = ev.tickets.map((tt) => {
+  const door = doorTypes(ev);
+  const types = ev.tickets.filter((tt) => door.includes(tt.id)).map((tt) => {
     const mine = rows.filter((r) => r.type_id === tt.id);
     const entered = mine.filter((r) => r.status === 'used').reduce((a, r) => a + Number(r.n), 0);
     const total = mine.reduce((a, r) => a + Number(r.n), 0);
@@ -1656,7 +1677,7 @@ const eventLive: Handler = async (c) => {
   const total = types.reduce((a, x) => a + x.total, 0);
   const perMinute = await all<{ m: Date; n: string }>(
     `select date_trunc('minute', t.checked_in_at) as m, count(*) as n from tickets t
-     where t.event_id = $1 and t.status = 'used' and t.checked_in_at > now() - interval '60 minutes' group by 1`, [ev.id]);
+     where t.event_id = $1 and t.data->>'ticketTypeId' = any($2) and t.status = 'used' and t.checked_in_at > now() - interval '60 minutes' group by 1`, [ev.id, door]);
   const now = Date.now();
   const series = Array.from({ length: 60 }, (_, i) => {
     const minute = new Date(Math.floor(now / 60000) * 60000 - (59 - i) * 60000);
@@ -1665,10 +1686,10 @@ const eventLive: Handler = async (c) => {
   });
   const agents = await all<{ id: string | null; name: string; scans: string; last: Date }>(
     `select t.data->>'checkedInBy' as id, coalesce(t.data->>'checkedInByName', 'Inconnu') as name, count(*) as scans, max(t.checked_in_at) as last
-     from tickets t where t.event_id = $1 and t.status = 'used' group by 1, 2 order by scans desc limit 20`, [ev.id]);
+     from tickets t where t.event_id = $1 and t.data->>'ticketTypeId' = any($2) and t.status = 'used' group by 1, 2 order by scans desc limit 20`, [ev.id, door]);
   const recent = await all<{ holder: string | null; type_id: string | null; at: Date; agent: string | null }>(
     `select t.data->>'holderName' as holder, t.data->>'ticketTypeId' as type_id, t.checked_in_at as at, t.data->>'checkedInByName' as agent
-     from tickets t where t.event_id = $1 and t.status = 'used' and t.checked_in_at is not null order by t.checked_in_at desc limit 10`, [ev.id]);
+     from tickets t where t.event_id = $1 and t.data->>'ticketTypeId' = any($2) and t.status = 'used' and t.checked_in_at is not null order by t.checked_in_at desc limit 10`, [ev.id, door]);
   const short = (n: string | null) => {
     const w = (n ?? '').trim().split(/\s+/).filter(Boolean);
     return w.length > 1 ? `${w[0]} ${w[w.length - 1]![0]!.toUpperCase()}.` : w[0] ?? '';
@@ -1691,7 +1712,7 @@ const teamActivity: Handler = async (c) => {
   await needTeamPerk(orgId);
   const agents = await all<{ id: string | null; name: string; scans: string; last: Date; event_id: string }>(
     `select t.data->>'checkedInBy' as id, coalesce(t.data->>'checkedInByName', 'Inconnu') as name, count(*) as scans, max(t.checked_in_at) as last, t.event_id
-     from tickets t join events e on e.id = t.event_id where e.organizer_id = $1 and t.status = 'used' group by 1, 2, t.event_id order by scans desc limit 500`, [orgId]);
+     from tickets t join events e on e.id = t.event_id where e.organizer_id = $1 and t.status = 'used' and ${NOT_ONLINE_ONLY_SQL} group by 1, 2, t.event_id order by scans desc limit 500`, [orgId]);
   const events = new Map((await docs<EventItem>(`select data from events where organizer_id = $1`, [orgId])).map((e) => [e.id, e.title]));
   const logs = await all<{ id: string; at: Date; user_id: string | null; user_name: string; action: string; target: string | null }>(
     `select id, at, user_id, user_name, action, target from activity_log where organizer_id = $1 and ($2 = '' or user_id = $2) order by at desc limit 200`, [orgId, str(c.query.user, 60)]);
@@ -1713,6 +1734,8 @@ const checkinLookup: Handler = async (c) => {
   if (!t) return { ok: false, reason: 'unknown' };
   const a = toAttendee(t, (await eventById(t.eventId)) ?? undefined);
   if (eventId && t.eventId !== eventId) return { ok: false, reason: 'wrong_event', attendee: a };
+  // Billet « en ligne seulement » : il ne donne pas l'entrée sur place
+  if (a.onlineOnly) return { ok: false, reason: 'online_only', attendee: a };
   if (t.status === 'used') return { ok: false, reason: 'used', attendee: a };
   if (t.status !== 'valid') return { ok: false, reason: 'inactive', attendee: a };
   return { ok: true, attendee: a };
@@ -1740,7 +1763,7 @@ const eventStats: Handler = async (c) => {
       { label: 'Ambassadeurs', share: viaAmb / total },
       { label: 'Direct', share: (total - viaAmb) / total },
     ].filter((s) => s.share > 0),
-    checkins: { done: tickets.filter((t) => t.status === 'used').length, total: tickets.length },
+    checkins: { done: tickets.filter((t) => t.status === 'used' && doorTypes(e!).includes(t.ticketTypeId)).length, total: tickets.filter((t) => doorTypes(e!).includes(t.ticketTypeId)).length },
     views: e!.views,
   };
 };
@@ -1769,10 +1792,10 @@ const eventReport: Handler = async (c) => {
   const tk = await one<{ total: string; entered: string; offline: string; first: Date | null; last: Date | null }>(
     `select count(*) as total, count(*) filter (where status = 'used') as entered, count(*) filter (where status = 'used' and data->>'checkedInOffline' = 'true') as offline,
             min(checked_in_at) as first, max(checked_in_at) as last
-       from tickets where event_id = $1 and status in ('valid', 'used')`, [ev.id]);
+       from tickets where event_id = $1 and data->>'ticketTypeId' = any($2) and status in ('valid', 'used')`, [ev.id, doorTypes(ev)]);
   const buckets = await all<{ at: Date; n: string }>(
     `select date_trunc('hour', checked_in_at) + floor(extract(minute from checked_in_at) / 30) * interval '30 minutes' as at, count(*) as n
-       from tickets where event_id = $1 and status = 'used' and checked_in_at is not null group by 1 order by 1`, [ev.id]);
+       from tickets where event_id = $1 and data->>'ticketTypeId' = any($2) and status = 'used' and checked_in_at is not null group by 1 order by 1`, [ev.id, doorTypes(ev)]);
   const peak = buckets.reduce<{ at: Date; n: number } | null>((m, b) => (!m || Number(b.n) > m.n ? { at: b.at, n: Number(b.n) } : m), null);
   const rating = await one<{ avg: string | null; n: string }>(`select avg(rating) as avg, count(*) as n from reviews where event_id = $1`, [ev.id]);
   const comments = Number((await one<{ n: string }>(`select count(*) as n from event_comments where event_id = $1 and not hidden`, [ev.id]))?.n ?? 0);
@@ -2946,6 +2969,7 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ...socialRoutes({ fail, str, auth, org, rateLimit: (k, m, w) => rateLimit(k, m, w), visibleEvent }),
   ...mediaRoutes({ fail, str, auth, rateLimit: (k, m, w) => rateLimit(k, m, w) }),
   ...postRoutes({ fail, str, auth, org, rateLimit: (k, m, w) => rateLimit(k, m, w), visibleEvent }),
+  ...streamRoutes({ fail, str, auth, rateLimit: (k, m, w) => rateLimit(k, m, w), visibleEvent, localMs, canManage: (u, ev) => u.role === 'admin' || (u.organizer_id === ev.organizerId && effectivePerms(u).includes('events')) }),
   ...communityRoutes({ fail, str, auth, org, admin, rateLimit: (k, m, w) => rateLimit(k, m, w), visibleEvent, isEnded: eventEnded, publicEvent }),
   ...devApiRoutes({ fail, str, auth, admin, org, audit }),
   ['GET', '/health', async () => {

@@ -1,3 +1,5 @@
+import { stream } from '@/services/stream';
+import { accessLabel, parseVideo } from '@/lib/video';
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Copy, Eye, ImagePlus, Info, MapPin, MonitorPlay, Plus, Radio, Trash2, X } from 'lucide-react';
@@ -63,6 +65,21 @@ const blank = (orgId: string): EventItem => ({
 const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 const local = (iso: string) => iso.slice(0, 16);
 
+/** Ce que verra le public avec ce lien : lecteur EVENT509, lecteur du service, ou simple bouton vers l'extérieur. */
+function SourceHint({ url }: { url: string }) {
+  const { t } = useApp();
+  const v = parseVideo(url);
+  if (!v) return null;
+  return (
+    <p className={cx('mt-2 text-xs font-semibold', v.kind === 'external' ? 'text-amber-700' : 'text-emerald-700')}>
+      {v.kind === 'embed' ? t('La vidéo {provider} s’affichera sur la page du direct, avec le chat à côté.', { provider: v.provider })
+        : v.kind === 'external' ? t('Ce lien ne peut pas s’afficher sur EVENT509 : un bouton « Rejoindre » l’ouvrira. Pour le lecteur intégré, utilisez YouTube, Vimeo, Facebook, Twitch ou un flux HLS (.m3u8).')
+        : t('La vidéo s’affichera dans le lecteur EVENT509, avec le chat à côté.')}
+    </p>
+  );
+}
+
+const REGIE = 'Régie / OBS';
 const steps = ['Informations', 'Date & lieu', 'Billets', 'Page & suivi', 'Publication'];
 
 export default function EventEditor() {
@@ -78,6 +95,9 @@ export default function EventEditor() {
   const [uploading, setUploading] = useState(false);
   const [mode, setMode] = useState<'venue' | 'online' | 'hybrid'>('venue');
   const [multi, setMulti] = useState(false);
+  // Régie intégrée : proposée seulement si la plateforme a activé la réception vidéo
+  const [canRegie, setCanRegie] = useState(false);
+  useEffect(() => { stream.regieAvailable().then(setCanRegie).catch(() => {}); }, []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   // L'aperçu se met à jour juste après la frappe, sans la ralentir (important sur les téléphones modestes)
@@ -120,10 +140,14 @@ export default function EventEditor() {
     up({ tickets: ev.tickets.map((x) => (x.id === tid ? { ...x, ...p } : x)) });
     setErrors((er) => ({ ...er, [`t-${tid}`]: '' }));
   };
+  const addTicket = (p: Partial<TicketType>) => up({ tickets: [...ev.tickets, { id: uid('t'), name: '', kind: 'paid', price: 1000, quota: 100, sold: 0, salesStart: inDays(0), salesEnd: local(ev.start), maxPerOrder: 6, ...p }] });
   const upTier = (tt: { id: string; tiers?: PriceTier[] }, i: number, patch: Partial<PriceTier>) => upT(tt.id, { tiers: (tt.tiers ?? []).map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const upS = (sid: string, p: Partial<Session>) => up({ sessions: (ev.sessions ?? []).map((s) => (s.id === sid ? { ...s, ...p } : s)) });
   const map: SeatMapConfig = seatMapOf(ev);
   const upMap = (p: Partial<SeatMapConfig>) => up({ seatMap: { ...map, ...p } });
+
+  /** Un billet « en ligne seulement » d'un événement hybride n'a pas de place dans la salle. */
+  const needsSeat = (x: TicketType) => !(mode === 'hybrid' && x.access === 'online');
 
   const validate = (upTo: number) => {
     const e: Record<string, string> = {};
@@ -134,7 +158,7 @@ export default function EventEditor() {
     }
     if (upTo >= 1) {
       if (mode !== 'online' && !ev.venue?.name?.trim()) e.venue = t('Indiquez le nom du lieu');
-      if (mode !== 'venue' && !/^https?:\/\/\S+/.test(ev.online?.url ?? '')) e.online = t('Saisissez un lien commençant par https://');
+      if (mode !== 'venue' && !/^https:\/\/\S+/.test(ev.online?.url ?? '') && !ev.online?.regie) e.online = t('Saisissez un lien commençant par https://');
       if (ev.end <= ev.start) e.end = t('La fin doit être après le début');
     }
     if (upTo >= 2) {
@@ -144,7 +168,8 @@ export default function EventEditor() {
         else if (x.quota < 1) e[`t-${x.id}`] = t('Le quota doit être d’au moins 1');
         else if (x.salesEnd <= x.salesStart) e[`t-${x.id}`] = t('La fin des ventes doit être après leur début');
       });
-      if (ev.seated && ev.tickets.some((x) => !map.zones.some((z) => z.ticketTypeId === x.id))) e.seatMap = t('Attribuez une zone du plan à chaque type de billet');
+      if (mode === 'hybrid' && ev.tickets.length && ev.tickets.every((x) => x.access === 'venue')) e.tickets = t('Ajoutez au moins un billet qui donne accès au direct en ligne');
+      if (ev.seated && ev.tickets.some((x) => needsSeat(x) && !map.zones.some((z) => z.ticketTypeId === x.id))) e.seatMap = t('Attribuez une zone du plan à chaque type de billet');
     }
     setErrors(e);
     const first = Object.keys(e)[0];
@@ -235,7 +260,7 @@ export default function EventEditor() {
 
   const addZone = () => {
     const used = new Set(map.zones.map((z) => z.ticketTypeId));
-    const tt = ev.tickets.find((x) => !used.has(x.id)) ?? ev.tickets[0];
+    const tt = ev.tickets.find((x) => needsSeat(x) && !used.has(x.id)) ?? ev.tickets[0];
     const last = map.zones[map.zones.length - 1];
     const from = last ? Math.min(map.rows - 1, last.toRow + 1) : 0;
     upMap({ zones: [...map.zones, { ticketTypeId: tt.id, fromRow: from, toRow: map.rows - 1 }] });
@@ -356,7 +381,12 @@ export default function EventEditor() {
                 <Segmented
                   label={t('Format')}
                   value={mode}
-                  onChange={(v) => { setDirty(true); setMode(v); }}
+                  onChange={(v) => {
+                    // En passant en hybride, les billets déjà créés restent « sur place » : l'organisateur ajoute ceux qui donnent le direct
+                    if (v === 'hybrid' && mode !== 'hybrid') up({ tickets: ev.tickets.map((x) => ({ ...x, access: x.access ?? 'venue' })) });
+                    setDirty(true);
+                    setMode(v);
+                  }}
                   options={[
                     { value: 'venue', label: <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" aria-hidden /> {t('Sur place')}</span> },
                     { value: 'online', label: <span className="flex items-center gap-1.5"><MonitorPlay className="h-4 w-4" aria-hidden /> {t('En ligne')}</span> },
@@ -378,14 +408,20 @@ export default function EventEditor() {
                 {mode !== 'venue' && (
                   <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
                     <Field label={t('Plateforme')}>
-                      <Select value={ev.online?.platform ?? 'Zoom'} onChange={(e) => up({ online: { url: ev.online?.url ?? '', platform: e.target.value } })}>
-                        {['Zoom', 'YouTube Live', 'Facebook Live', 'Google Meet', 'Vimeo', t('Autre')].map((p) => <option key={p}>{p}</option>)}
+                      <Select value={ev.online?.platform ?? 'Zoom'} onChange={(e) => up({ online: { url: ev.online?.url ?? '', platform: e.target.value, ...(e.target.value === REGIE && canRegie ? { regie: true } : {}) } })}>
+                        {['Zoom', 'YouTube Live', REGIE, 'Facebook Live', 'Google Meet', 'Vimeo', 'Twitch', t('Flux vidéo (HLS / MP4)'), t('Autre')].map((p) => <option key={p}>{p}</option>)}
                       </Select>
                     </Field>
                     <div data-field="online">
+                      {ev.online?.regie ? (
+                        <p className="rounded-2xl bg-brand-50 p-4 text-sm">{t('Aucun lien à saisir. Après l’enregistrement, ouvrez la page du direct : « Régler le direct » donne le serveur et la clé à saisir dans OBS, vMix ou votre encodeur.')}</p>
+                      ) : (<>
                       <Field label={t('Lien de streaming')} error={errors.online} hint={t('Visible uniquement par les détenteurs de billet')} required>
                         <Input type="url" inputMode="url" value={ev.online?.url ?? ''} onChange={(e) => up({ online: { platform: ev.online?.platform ?? 'Zoom', url: e.target.value } })} placeholder="https://" />
                       </Field>
+                      <SourceHint url={ev.online?.url ?? ''} />
+                      {ev.online?.platform === REGIE && <p className="mt-2 text-xs text-ink-muted">{t('La réception directe d’OBS par EVENT509 n’est pas encore activée. En attendant, diffusez depuis OBS vers YouTube Live, Vimeo ou votre serveur, puis collez ici le lien de lecture.')}</p>}
+                      </>)}
                     </div>
                   </div>
                 )}
@@ -481,6 +517,14 @@ export default function EventEditor() {
                       <button key={k.v} type="button" role="radio" aria-checked={x.kind === k.v} onClick={() => upT(x.id, { kind: k.v, price: k.v === 'free' ? 0 : x.price || 1000, groupSize: k.v === 'group' ? x.groupSize ?? 5 : undefined })} className={cx('rounded-full px-3 py-1.5 text-xs font-bold', x.kind === k.v ? 'bg-contrast text-on-contrast' : 'bg-canvas text-ink-soft')}>{t(k.l)}</button>
                     ))}
                   </div>
+                  {mode === 'hybrid' && (
+                    <Segmented
+                      label={t('Ce billet donne accès')}
+                      value={x.access ?? 'both'}
+                      onChange={(v) => upT(x.id, { access: v })}
+                      options={(['venue', 'online', 'both'] as const).map((v) => ({ value: v, label: t(accessLabel[v]) }))}
+                    />
+                  )}
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Field label={t('Nom')} error={errors[`t-${x.id}`] || undefined} className="sm:col-span-2" required><Input value={x.name} onChange={(e) => upT(x.id, { name: e.target.value })} /></Field>
                     <Field label={t('Prix ({cur})', { cur: ev.currency })}><NumberInput decimal min={0} disabled={x.kind === 'free'} value={x.price} onValue={(n) => upT(x.id, { price: n })} /></Field>
@@ -514,9 +558,16 @@ export default function EventEditor() {
                   </div>
                 </Card>
               ))}
-              <Button variant="soft" onClick={() => up({ tickets: [...ev.tickets, { id: uid('t'), name: '', kind: 'paid', price: 1000, quota: 100, sold: 0, salesStart: inDays(0), salesEnd: local(ev.start), maxPerOrder: 6 }] })}>
-                <Plus className="h-4 w-4" aria-hidden /> {t('Ajouter un type de billet')}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="soft" onClick={() => addTicket(mode === 'hybrid' ? { access: 'venue' } : {})}>
+                  <Plus className="h-4 w-4" aria-hidden /> {t('Ajouter un type de billet')}
+                </Button>
+                {mode === 'hybrid' && (
+                  <Button variant="soft" onClick={() => addTicket({ access: 'online', name: t('En ligne'), salesEnd: local(ev.end) })}>
+                    <MonitorPlay className="h-4 w-4" aria-hidden /> {t('Ajouter un billet en ligne')}
+                  </Button>
+                )}
+              </div>
 
               {ev.seated && (
                 <Card className="space-y-5" data-field="seatMap" tabIndex={-1}>
@@ -536,7 +587,7 @@ export default function EventEditor() {
                         <legend className="sr-only">{t('Zone {n}', { n: zi + 1 })}</legend>
                         <Field label={t('Billet')}>
                           <Select value={z.ticketTypeId} onChange={(e) => upMap({ zones: map.zones.map((y, j) => (j === zi ? { ...y, ticketTypeId: e.target.value } : y)) })}>
-                            {ev.tickets.map((x) => <option key={x.id} value={x.id}>{x.name || t('Sans nom')}</option>)}
+                            {ev.tickets.filter(needsSeat).map((x) => <option key={x.id} value={x.id}>{x.name || t('Sans nom')}</option>)}
                           </Select>
                         </Field>
                         <Field label={t('Du rang')}>

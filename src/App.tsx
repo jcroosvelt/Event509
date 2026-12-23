@@ -18,6 +18,7 @@ import * as db from '@/data/mock';
 const HomePage = lazy(() => import('@/pages/public/Home'));
 const Explore = lazy(() => import('@/pages/public/Explore'));
 const EventDetail = lazy(() => import('@/pages/public/EventDetail'));
+const Live = lazy(() => import('@/pages/public/Live'));
 const Checkout = lazy(() => import('@/pages/public/Checkout'));
 const Confirmation = lazy(() => import('@/pages/public/Confirmation'));
 const PaymentReturn = lazy(() => import('@/pages/public/PaymentReturn'));
@@ -130,6 +131,8 @@ export default function App() {
         <Routes>
           {/* Widget intégrable : sans en-tête ni menu du site */}
           <Route path="widget/:slug" element={<Widget />} />
+          {/* Direct en ligne : plein écran, sans menu du site */}
+          <Route path="direct/:slug" element={<Live />} />
           <Route path="/p/:code" element={<ReferralLanding />} />
           <Route element={<PublicLayout />}>
             <Route index element={<HomePage />} />

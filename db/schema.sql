@@ -844,7 +844,7 @@ create table if not exists media_chunks (
   primary key (upload_id, idx)
 );
 alter table content_reports drop constraint if exists content_reports_kind_check;
-alter table content_reports add constraint content_reports_kind_check check (kind in ('comment', 'photo', 'message', 'post'));
+alter table content_reports add constraint content_reports_kind_check check (kind in ('comment', 'photo', 'message', 'post', 'pcomment', 'live'));
 
 -- Publications réservées aux organisations : mentions « j'aime » et commentaires des membres
 create table if not exists post_likes (
@@ -870,7 +870,7 @@ create index if not exists post_comments_user on post_comments(user_id);
 alter table post_media drop constraint if exists post_media_owner_kind_check;
 alter table post_media add constraint post_media_owner_kind_check check (owner_kind in ('comment', 'post', 'pcomment'));
 alter table content_reports drop constraint if exists content_reports_kind_check;
-alter table content_reports add constraint content_reports_kind_check check (kind in ('comment', 'photo', 'message', 'post', 'pcomment'));
+alter table content_reports add constraint content_reports_kind_check check (kind in ('comment', 'photo', 'message', 'post', 'pcomment', 'live'));
 
 -- Notes en étoiles (1 à 5) des publications : une note par personne
 create table if not exists post_ratings (
@@ -1026,3 +1026,47 @@ create index if not exists tickets_used on tickets(order_id) where status = 'use
 alter table support_tickets alter column organizer_id drop not null;
 alter table support_messages drop constraint if exists support_messages_from_role_check;
 alter table support_messages add constraint support_messages_from_role_check check (from_role in ('organizer', 'member', 'admin'));
+
+-- Direct en ligne (stream) : réglages et compteurs d'un événement, spectateurs présents (un par écran), chat
+create table if not exists event_streams (
+  event_id text primary key references events(id) on delete cascade,
+  state text check (state in ('live', 'ended')), -- null : suit les horaires de l'événement
+  started_at timestamptz,
+  ended_at timestamptz,
+  chat_on boolean not null default true,
+  slow_seconds integer not null default 0 check (slow_seconds between 0 and 300),
+  replay boolean not null default false,
+  pinned text,
+  reactions jsonb not null default '{}',
+  peak integer not null default 0,
+  input_id text -- entrée vidéo de la régie (OBS, encodeur) chez le service vidéo
+);
+-- Clé qui signe les liens de lecture de la régie (une par compte du service vidéo)
+create table if not exists stream_keys (
+  account text primary key,
+  id text not null,
+  jwk text not null
+);
+create table if not exists stream_viewers (
+  event_id text not null references events(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  device text not null,
+  started_at timestamptz not null default now(),
+  seen_at timestamptz not null default now(),
+  primary key (event_id, user_id, device)
+);
+create index if not exists stream_viewers_seen on stream_viewers(event_id, seen_at);
+create table if not exists stream_messages (
+  id bigint generated always as identity primary key,
+  event_id text not null references events(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  body text not null,
+  staff boolean not null default false,
+  created_at timestamptz not null default now(),
+  hidden_at timestamptz
+);
+create index if not exists stream_messages_event on stream_messages(event_id, id desc);
+create index if not exists stream_messages_hidden on stream_messages(event_id, hidden_at) where hidden_at is not null;
+create index if not exists stream_messages_user on stream_messages(event_id, user_id, id desc);
+alter table content_reports drop constraint if exists content_reports_kind_check;
+alter table content_reports add constraint content_reports_kind_check check (kind in ('comment', 'photo', 'message', 'post', 'pcomment', 'live'));

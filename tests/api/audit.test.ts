@@ -183,13 +183,16 @@ describe.skipIf(!DB)('Audit de sécurité : matrice des rôles et isolement des 
       expect(JSON.stringify((await call('GET', path, undefined, t)).body), `${path}`).not.toContain('SECRETLINK');
     // L'organisation le voit
     expect(JSON.stringify((await call('GET', `/events/${ev.body.id}`, undefined, a.token)).body)).toContain('SECRETLINK');
-    // Commande en attente de paiement : pas de lien ; commande payée : lien
+    // Commande en attente de paiement : pas de lien ; commande payée : page du direct
     const o = await call('POST', '/orders', { eventId: ev.body.id, items: [{ ticketTypeId: 't1', qty: 1 }], method: 'transfer', currency: 'HTG', buyer: { name: 'Acheteur', email: `b${Date.now()}@audit.test` } }, await buyer());
     expect(o.status, JSON.stringify(o.body)).toBe(200);
     const k = { k: o.body.accessKey as string };
     expect(JSON.stringify((await call('GET', `/orders/${o.body.order.id}`, undefined, undefined, k)).body)).not.toContain('SECRETLINK');
     await pool.query(`update orders set status = 'paid', data = data || '{"status":"paid"}'::jsonb where id = $1`, [o.body.order.id]);
-    expect(JSON.stringify((await call('GET', `/orders/${o.body.order.id}`, undefined, undefined, k)).body)).toContain('SECRETLINK');
+    await pool.query(`update tickets set status = 'valid', data = data || '{"status":"valid"}'::jsonb where order_id = $1`, [o.body.order.id]);
+    expect(JSON.stringify((await call('GET', `/orders/${o.body.order.id}`, undefined, undefined, k)).body)).toContain('/direct/');
+    // L'adresse de la vidéo elle-même ne sort que par la route du direct
+    expect(JSON.stringify((await call('GET', `/orders/${o.body.order.id}`, undefined, undefined, k)).body)).not.toContain('SECRETLINK');
     expect((await call('GET', `/orders/${o.body.order.id}`, undefined, undefined, { k: 'mauvaise' })).status).toBe(404);
   });
 

@@ -153,7 +153,7 @@
   ],
   "headers": [
     {
-      "source": "/(admin|organisateur|compte|connexion|inscription|mot-de-passe-oublie|reinitialiser|verifier-email|retour-paiement|commande|billets|favoris|notifications|fil|desinscription|revente|widget|app)(/.*)?",
+      "source": "/(admin|organisateur|compte|connexion|inscription|mot-de-passe-oublie|reinitialiser|verifier-email|retour-paiement|commande|billets|favoris|notifications|fil|desinscription|revente|widget|app|direct)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -171,11 +171,44 @@
       ]
     },
     {
-      "source": "/((?!widget/).*)",
+      "source": "/((?!widget/|direct/).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self' 'sha256-L33V/Z7f/mfhhO29CJKiN8PZQfuXchj5KXY7oetxFZc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; media-src 'self' blob: https:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(), geolocation=(self), payment=(self), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
+        },
+        {
+          "key": "X-DNS-Prefetch-Control",
+          "value": "off"
+        }
+      ]
+    },
+    {
+      "source": "/direct/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'sha256-L33V/Z7f/mfhhO29CJKiN8PZQfuXchj5KXY7oetxFZc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://vimeo.com https://www.facebook.com https://player.twitch.tv; media-src 'self' blob: https:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
         },
         {
           "key": "X-Frame-Options",

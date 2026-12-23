@@ -91,7 +91,7 @@ export function AppInstallInfo({ release, onDownload }: { release: AppRelease; o
 }
 
 /** Pages où l'invitation ne s'affiche pas : achat, paiement, commande. */
-const QUIET = [/^\/e\/[^/]+\/achat/, /^\/commande/, /^\/retour-paiement/, /^\/telecharger/, /^\/connexion/, /^\/inscription/, /^\/organisateur/, /^\/admin/];
+const QUIET = [/^\/e\/[^/]+\/achat/, /^\/commande/, /^\/retour-paiement/, /^\/telecharger/, /^\/direct/, /^\/connexion/, /^\/inscription/, /^\/organisateur/, /^\/admin/];
 
 /**
  * Invitation à installer l'application Android (APK, pas la PWA), à l'arrivée sur le site depuis un téléphone Android.

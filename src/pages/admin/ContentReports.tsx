@@ -6,7 +6,7 @@ import { adminContentReports, decideContentReport, type AdminContentReport } fro
 import { relative } from '@/lib/format';
 import { Badge, Button, Card, EmptyState, Loading, PageHeader, Segmented } from '@/components/ui';
 
-const KIND: Record<string, string> = { comment: 'Commentaire', photo: 'Photo', message: 'Message privé' };
+const kindLabels: Record<string, string> = { comment: 'Commentaire', photo: 'Photo', message: 'Message privé', live: 'Message du direct' };
 const REASON: Record<string, string> = { spam: 'Publicité ou spam', abuse: 'Insultes ou harcèlement', inappropriate: 'Contenu inapproprié', scam: 'Arnaque ou fraude', other: 'Autre motif' };
 
 /** Administration : signalements de commentaires, photos et messages. Un contenu public signalé par 3 personnes est déjà masqué en attendant. */
@@ -43,7 +43,7 @@ export default function ContentReports() {
               <li key={r.id}>
                 <Card>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="red">{t(KIND[r.kind] ?? r.kind)}</Badge>
+                    <Badge tone="red">{t(kindLabels[r.kind] ?? r.kind)}</Badge>
                     <Badge tone="amber">{t(REASON[r.reason] ?? r.reason)}</Badge>
                     {r.reports > 1 && <Badge tone="violet">{t('{n} signalements', { n: r.reports })}</Badge>}
                     <span className="ml-auto text-xs text-ink-muted">{t('Signalé par {name}', { name: r.reporter })} · {relative(r.createdAt, lang)}</span>

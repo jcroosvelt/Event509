@@ -13,7 +13,7 @@ import { Badge, Button, Card, Input, Loading, PageHeader, ProgressRing, Toggle }
 import NotFound from '../public/NotFound';
 import type { Attendee } from '@/types';
 
-type Reason = 'unknown' | 'used' | 'wrong_event' | 'inactive';
+type Reason = 'unknown' | 'used' | 'wrong_event' | 'inactive' | 'online_only';
 /** Dernière lecture : billet valide en attente de validation, ou billet refusé. */
 type Result =
   | { ok: true; attendee: Attendee; offline: boolean }
@@ -136,6 +136,7 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
       const fromList = async (): Promise<Result> => fromListSync();
       const fromListSync = (): Result =>
         !local ? { ok: false, reason: 'unknown', code, offline: true }
+        : local.onlineOnly ? { ok: false, reason: 'online_only', attendee: local, code, offline: true }
         : local.checkedIn ? { ok: false, reason: 'used', attendee: local, code, offline: true }
         : { ok: true, attendee: local, offline: true };
       let r: Result;
@@ -310,7 +311,9 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
     if (online && pendingScans.length && !syncing) void sync();
   }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const inCount = list.filter((a) => a.checkedIn).length;
+  // Les billets « en ligne seulement » n'entrent pas : ils ne comptent pas à la porte
+  const door = list.filter((a) => !a.onlineOnly);
+  const inCount = door.filter((a) => a.checkedIn).length;
   const demo = (kind: 'valid' | 'used' | 'fake') => {
     if (!list.length) return toast(t('La liste des participants se charge, réessayez dans un instant'), 'info');
     const pick = kind === 'valid' ? list.find((a) => !a.checkedIn) : list.find((a) => a.checkedIn);
@@ -321,6 +324,7 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
     unknown: t('Billet invalide'),
     wrong_event: t('Billet d’un autre événement'),
     inactive: t('Billet annulé ou remboursé'),
+    online_only: t('Billet en ligne : pas d’entrée sur place'),
   };
   const other = result && !result.ok && result.reason === 'wrong_event' && result.attendee ? events.find((e) => e.id === result.attendee!.eventId)?.title : undefined;
 
@@ -436,8 +440,8 @@ function CheckIn({ eventId, title, start }: { eventId: string; title: string; st
           </Card>
 
           <Card className="flex items-center gap-5">
-            <ProgressRing value={list.length ? inCount / list.length : 0} size={96} stroke={10} track="rgb(var(--canvas))" label={t('{n} % des participants sont entrés', { n: list.length ? Math.round((inCount / list.length) * 100) : 0 })}>
-              <div className="text-xl font-extrabold">{list.length ? Math.round((inCount / list.length) * 100) : 0}%</div>
+            <ProgressRing value={door.length ? inCount / door.length : 0} size={96} stroke={10} track="rgb(var(--canvas))" label={t('{n} % des participants sont entrés', { n: door.length ? Math.round((inCount / door.length) * 100) : 0 })}>
+              <div className="text-xl font-extrabold">{door.length ? Math.round((inCount / list.length) * 100) : 0}%</div>
             </ProgressRing>
             <div>
               <div className="text-3xl font-extrabold">{inCount}<span className="text-base font-medium text-ink-muted"> / {list.length}</span></div>

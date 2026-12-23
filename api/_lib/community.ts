@@ -7,6 +7,7 @@ import { notifyUsers, organizerUserIds } from './push.js';
 import { sendNoticeEmail } from './mail.js';
 import { cleanText, type SocialDeps } from './social.js';
 import { dropMedia, mediaFor } from './media.js';
+import { isTeam, onlineTickets } from './stream.js';
 import { postSelect, postsOut, removePost, type PostRow } from './posts.js';
 import type { Ctx, UserRow } from './routes.js';
 
@@ -30,7 +31,7 @@ export const MAX_PHOTOS_PER_USER = 12;
 export const REPORT_HIDE_AT = 3;
 export const REPORT_REASONS = ['spam', 'abuse', 'inappropriate', 'scam', 'other'] as const;
 
-const shortName = (name: string) => {
+export const shortName = (name: string) => {
   const [first, ...rest] = (name || '').trim().split(/\s+/);
   return rest.length ? `${first} ${rest[rest.length - 1]![0]!.toUpperCase()}.` : first || 'Membre';
 };
@@ -218,7 +219,7 @@ export function communityRoutes(h: CommunityDeps): [string, string, Handler][] {
   const reportContent: Handler = async (c) => {
     const u = auth(c);
     const kind = str(c.body.kind, 20);
-    if (!['comment', 'photo', 'message', 'post', 'pcomment'].includes(kind)) fail(422, 'Type de contenu invalide');
+    if (!['comment', 'photo', 'message', 'post', 'pcomment', 'live'].includes(kind)) fail(422, 'Type de contenu invalide');
     const reason = str(c.body.reason, 20) as (typeof REPORT_REASONS)[number];
     if (!REPORT_REASONS.includes(reason)) fail(422, 'Motif invalide');
     const targetId = str(c.body.targetId, 60);
@@ -236,6 +237,14 @@ export function communityRoutes(h: CommunityDeps): [string, string, Handler][] {
       if (!r) fail(404, 'Contenu introuvable');
       owner = r!.user_id;
       snapshot = { text: r!.body, author: r!.name };
+    } else if (kind === 'live') {
+      const r = /^\d{1,18}$/.test(targetId) ? await one<{ user_id: string; event_id: string; body: string; name: string | null }>(`select m.user_id, m.event_id, m.body, u.data->>'name' as name from stream_messages m join users u on u.id = m.user_id where m.id = $1 and m.hidden_at is null`, [targetId]) : null;
+      if (!r) fail(404, 'Contenu introuvable');
+      // Le chat du direct n'est lisible que par les détenteurs d'un billet en ligne et l'équipe
+      const ev = await visibleEvent(c, r!.event_id);
+      if (!isTeam(u, ev) && !(await onlineTickets(u, ev)).length) fail(404, 'Contenu introuvable');
+      owner = r!.user_id;
+      snapshot = { text: r!.body, author: r!.name, eventId: r!.event_id };
     } else if (kind === 'post') {
       const r = await one<{ user_id: string; organizer_id: string | null; body: string; name: string | null }>(`select p.user_id, p.organizer_id, p.body, u.data->>'name' as name from posts p join users u on u.id = p.user_id where p.id = $1 and not p.hidden`, [targetId]);
       if (!r) fail(404, 'Contenu introuvable');
@@ -275,12 +284,13 @@ export function communityRoutes(h: CommunityDeps): [string, string, Handler][] {
     const n = Number((await one<{ n: string }>(`select count(*) as n from content_reports where kind = $1 and target_id = $2 and status = 'open'`, [kind, targetId]))?.n ?? 0);
     if (n >= REPORT_HIDE_AT && kind === 'comment') await db().query(`update event_comments set hidden = true where id = $1`, [targetId]);
     if (n >= REPORT_HIDE_AT && kind === 'pcomment') await db().query(`update post_comments set hidden = true where id = $1`, [targetId]);
+    if (n >= REPORT_HIDE_AT && kind === 'live') await db().query(`update stream_messages set hidden_at = now() where id = $1 and hidden_at is null`, [targetId]);
     if (n >= REPORT_HIDE_AT && kind === 'post') await db().query(`update posts set hidden = true where id = $1`, [targetId]);
     if (n >= REPORT_HIDE_AT && kind === 'photo') await db().query(`update event_photos set hidden = true where id = $1`, [targetId]);
     if (ins) {
       try {
         const admins = await all<{ id: string }>(`select id from users where role = 'admin' and status = 'active'`);
-        await notifyUsers(admins.map((a) => a.id), { title: 'Contenu signalé', body: `${kind === 'comment' ? 'Commentaire' : kind === 'photo' ? 'Photo' : kind === 'post' ? 'Publication' : kind === 'pcomment' ? 'Commentaire de publication' : 'Message'} signalé (${reason})`, url: '/admin/signalements', channel: 'sales' });
+        await notifyUsers(admins.map((a) => a.id), { title: 'Contenu signalé', body: `${kind === 'comment' ? 'Commentaire' : kind === 'photo' ? 'Photo' : kind === 'post' ? 'Publication' : kind === 'pcomment' ? 'Commentaire de publication' : kind === 'live' ? 'Message du direct' : 'Message'} signalé (${reason})`, url: '/admin/signalements', channel: 'sales' });
       } catch (e) {
         console.error('[community] notification', e);
       }
@@ -310,12 +320,14 @@ export function communityRoutes(h: CommunityDeps): [string, string, Handler][] {
       } else if (r!.kind === 'pcomment') {
         await dropMedia('pcomment', [r!.target_id]);
         await db().query(`delete from post_comments where id = $1`, [r!.target_id]);
-      } else if (r!.kind === 'post') await removePost(r!.target_id);
+      } else if (r!.kind === 'live') await db().query(`update stream_messages set hidden_at = coalesce(hidden_at, now()) where id = $1`, [r!.target_id]);
+      else if (r!.kind === 'post') await removePost(r!.target_id);
       else if (r!.kind === 'photo') await removePhoto(r!.target_id);
       else await db().query(`delete from messages where id = $1`, [r!.target_id]);
     } else {
       if (r!.kind === 'comment') await db().query(`update event_comments set hidden = false where id = $1`, [r!.target_id]);
       if (r!.kind === 'pcomment') await db().query(`update post_comments set hidden = false where id = $1`, [r!.target_id]);
+      if (r!.kind === 'live') await db().query(`update stream_messages set hidden_at = null where id = $1`, [r!.target_id]);
       if (r!.kind === 'post') await db().query(`update posts set hidden = false where id = $1`, [r!.target_id]);
       if (r!.kind === 'photo') await db().query(`update event_photos set hidden = false where id = $1`, [r!.target_id]);
     }

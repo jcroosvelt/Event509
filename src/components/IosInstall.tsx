@@ -35,7 +35,7 @@ export function IosInstallPopup() {
   const { t } = useApp();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
-  const quiet = /^\/(e\/[^/]+\/achat|commande|retour-paiement|connexion|inscription|organisateur|admin)/.test(pathname);
+  const quiet = /^\/(e\/[^/]+\/achat|direct|commande|retour-paiement|connexion|inscription|organisateur|admin)/.test(pathname);
   useEffect(() => {
     if (quiet || !isIosBrowser() || !iosPromptAllowed()) return;
     const id = window.setTimeout(() => setOpen(true), 2500);
