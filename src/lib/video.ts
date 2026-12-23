@@ -36,6 +36,13 @@ export function parseVideo(raw: string, host = typeof window === 'undefined' ? '
   return { kind: 'external', url: u.href };
 }
 
+/** Lecteur YouTube sans ses boutons (partage, titre, « Regarder sur YouTube ») : EVENT509 le couvre et le commande lui-même. */
+export function shieldedYouTube(url: string, origin: string): string {
+  const u = new URL(url);
+  for (const [k, v] of Object.entries({ controls: '0', disablekb: '1', fs: '0', enablejsapi: '1', origin })) u.searchParams.set(k, v);
+  return u.href;
+}
+
 /** Ce que donne un billet : sur place, en ligne, ou les deux (même règle que le serveur, voir api/_lib/stream.ts). */
 export function ticketAccess(ev: EventItem, tt?: TicketType): 'venue' | 'online' | 'both' {
   if (!ev.online) return 'venue';

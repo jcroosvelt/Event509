@@ -2657,5 +2657,7 @@
   "Changer la clé ? La diffusion en cours avec l’ancienne clé sera coupée.": "¿Cambiar la clave? La emisión con la clave anterior se cortará.",
   "Changer la clé": "Cambiar la clave",
   "Aucun lien à saisir. Après l’enregistrement, ouvrez la page du direct : « Régler le direct » donne le serveur et la clé à saisir dans OBS, vMix ou votre encodeur.": "No hay que escribir ningún enlace. Tras guardar, abre la página del directo: «Ajustes del directo» da el servidor y la clave para OBS, vMix o tu codificador.",
-  "La réception directe d’OBS par EVENT509 n’est pas encore activée. En attendant, diffusez depuis OBS vers YouTube Live, Vimeo ou votre serveur, puis collez ici le lien de lecture.": "EVENT509 aún no recibe OBS directamente. Mientras tanto, emite desde OBS a YouTube Live, Vimeo o tu servidor y pega aquí el enlace de reproducción."
+  "La réception directe d’OBS par EVENT509 n’est pas encore activée. En attendant, diffusez depuis OBS vers YouTube Live, Vimeo ou votre serveur, puis collez ici le lien de lecture.": "EVENT509 aún no recibe OBS directamente. Mientras tanto, emite desde OBS a YouTube Live, Vimeo o tu servidor y pega aquí el enlace de reproducción.",
+  "Lecture": "Reproducir",
+  "Pause": "Pausa"
 }

@@ -183,7 +183,7 @@ export default function Live() {
               <MonitorPlay className="mx-auto h-10 w-10" aria-hidden />
               <h2 className="text-xl font-extrabold">{t('Ce direct se regarde sur {platform}', { platform: st?.platform ?? '' })}</h2>
               <p className="text-sm text-white/80">{t('Il s’ouvre dans un nouvel onglet. Gardez cette page ouverte pour le chat.')}</p>
-              <a href={source.url} target="_blank" rel="noreferrer noopener" className={cx(btn, 'bg-brand-grad')}><ExternalLink className="h-4 w-4" aria-hidden /> {t('Rejoindre')}</a>
+              <button type="button" onClick={() => window.open(source.url, '_blank', 'noopener,noreferrer')} className={cx(btn, 'bg-brand-grad')}><ExternalLink className="h-4 w-4" aria-hidden /> {t('Rejoindre')}</button>
             </Stage>
           ) : st?.status === 'ended' ? (
             <Stage ev={ev}><Clapperboard className="mx-auto h-10 w-10" aria-hidden /><h2 className="text-xl font-extrabold">{t('Le direct est terminé.')}</h2><p className="text-sm text-white/80">{t('Merci d’avoir suivi cet événement.')}</p></Stage>

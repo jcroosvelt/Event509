@@ -29,6 +29,10 @@ conversation. Non essayé avec un vrai compte : les échanges avec le service so
 
 ## Sécurité et limites
 - L'adresse de la vidéo n'est envoyée qu'aux détenteurs d'un billet en ligne et à l'équipe ; un billet = un écran à la fois.
-- Une personne qui a un billet peut tout de même recopier un lien YouTube ou HLS public. Seule la régie intégrée donne un lien qui expire.
+- Le lien YouTube ou Zoom n'est jamais affiché : lecteur YouTube couvert (ni « Partager », ni logo, ni clic droit), boutons EVENT509 ;
+  dans l'application, Zoom s'ouvre dans une fenêtre intégrée où la copie est bloquée. Cela gêne la copie sans la rendre impossible :
+  un navigateur d'ordinateur permet toujours de retrouver une adresse, et le bouton « Rejoindre » Zoom du site ouvre un onglet où elle se voit.
+- Seule la régie intégrée donne un lien qui expire (Zoom sait diffuser vers elle en RTMP : aucun lien Zoom n'est alors donné aux acheteurs).
+- Zoom ne garantit pas son client web sur téléphone : à essayer sur un vrai appareil avant un événement.
 - Présence, chat et réactions passent par des requêtes régulières (3 à 10 s) : à surveiller au-delà de quelques centaines de spectateurs.
 - Les sessions et dates récurrentes d'un événement partagent le même direct.

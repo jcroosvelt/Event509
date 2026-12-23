@@ -3,7 +3,7 @@ import type Hls from 'hls.js';
 import { ArrowLeft, Check, Loader2, Maximize, Minimize, Pause, PictureInPicture2, Play, RectangleHorizontal, RotateCcw, RotateCw, Settings, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { cx } from '@/lib/format';
-import type { VideoSource } from '@/lib/video';
+import { shieldedYouTube, type VideoSource } from '@/lib/video';
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const clock = (s: number) => {
@@ -24,17 +24,46 @@ function Ctl({ label, onClick, children, on, className }: { label: string; onCli
 }
 
 /**
+ * Lecteur intégré d'un service. Un acheteur ne doit pas pouvoir copier le lien : une vitre transparente couvre YouTube (titre,
+ * « Partager », logo, clic droit) et les boutons sont les nôtres ; pour les autres services, seul le haut (titre et partage) est couvert.
+ */
+function EmbedPlayer({ source, title, overlay }: { source: { url: string; provider: string }; title: string; overlay?: ReactNode }) {
+  const { t } = useApp();
+  const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [muted, setMuted] = useState(false);
+  const youtube = source.provider === 'YouTube';
+  const cmd = (func: string, args: unknown[] = []) => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com');
+  const full = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void box.current?.requestFullscreen?.();
+  };
+  return (
+    <div ref={box} onContextMenu={(e) => e.preventDefault()} className="relative aspect-video w-full select-none overflow-hidden bg-black lg:rounded-3xl">
+      <iframe ref={frame} src={youtube ? shieldedYouTube(source.url, window.location.origin) : source.url} title={title} className="absolute inset-0 h-full w-full border-0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen={!youtube} referrerPolicy="strict-origin-when-cross-origin" />
+      <div aria-hidden data-testid="shield" className={cx('absolute inset-x-0 top-0', youtube ? 'h-full' : 'h-[22%]')} />
+      {youtube && (
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-gradient-to-t from-black/80 to-transparent p-1">
+          <Ctl label={t('Lecture')} onClick={() => cmd('playVideo')}><Play className="h-5 w-5" aria-hidden /></Ctl>
+          <Ctl label={t('Pause')} onClick={() => cmd('pauseVideo')}><Pause className="h-5 w-5" aria-hidden /></Ctl>
+          <Ctl label={t('Revenir au direct')} onClick={() => cmd('seekTo', [1e9, true])}><RotateCw className="h-5 w-5" aria-hidden /></Ctl>
+          <Ctl label={muted ? t('Activer le son') : t('Couper le son')} onClick={() => { cmd(muted ? 'unMute' : 'mute'); setMuted(!muted); }}>
+            {muted ? <VolumeX className="h-5 w-5" aria-hidden /> : <Volume2 className="h-5 w-5" aria-hidden />}
+          </Ctl>
+          <Ctl label={t('Plein écran')} onClick={full}><Maximize className="h-5 w-5" aria-hidden /></Ctl>
+        </div>
+      )}
+      {overlay}
+    </div>
+  );
+}
+
+/**
  * Lecteur vidéo du direct. Flux HLS et fichiers : commandes EVENT509 (retour en arrière dans le direct, qualité, vitesse, sous-titres,
- * image dans l'image, mode cinéma, plein écran, raccourcis clavier). YouTube, Vimeo, Facebook et Twitch gardent leurs propres commandes.
+ * image dans l'image, mode cinéma, plein écran, raccourcis clavier). YouTube, Vimeo, Facebook et Twitch : voir EmbedPlayer.
  */
 export function LivePlayer({ source, title, live, wide, onWide, overlay }: { source: Exclude<VideoSource, { kind: 'external' }>; title: string; live: boolean; wide: boolean; onWide: () => void; overlay?: ReactNode }) {
-  if (source.kind === 'embed')
-    return (
-      <div className="relative aspect-video w-full overflow-hidden bg-black lg:rounded-3xl">
-        <iframe src={source.url} title={title} className="absolute inset-0 h-full w-full border-0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
-        {overlay}
-      </div>
-    );
+  if (source.kind === 'embed') return <EmbedPlayer source={source} title={title} overlay={overlay} />;
   return <NativePlayer source={source} title={title} live={live} wide={wide} onWide={onWide} overlay={overlay} />;
 }
 

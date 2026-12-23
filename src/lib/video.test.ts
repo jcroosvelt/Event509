@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseVideo, ticketAccess } from './video';
+import { shieldedYouTube } from './video';
 import type { EventItem, TicketType } from '@/types';
 
 describe('source vidéo du direct', () => {
@@ -31,5 +32,12 @@ describe('source vidéo du direct', () => {
     expect(ticketAccess(ev({}), t('online'))).toBe('online');
     expect(ticketAccess(ev({ venue: null }), t('venue'))).toBe('online');
     expect(ticketAccess(ev({ online: null }), t('both'))).toBe('venue');
+  });
+});
+
+describe('lien non copiable', () => {
+  it('retire les boutons de YouTube, y compris « Partager » et le plein écran', () => {
+    const u = new URL(shieldedYouTube('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1', 'https://exemple.test'));
+    expect([u.searchParams.get('controls'), u.searchParams.get('fs'), u.searchParams.get('disablekb'), u.searchParams.get('enablejsapi')]).toEqual(['0', '0', '1', '1']);
   });
 });
