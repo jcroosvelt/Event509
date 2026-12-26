@@ -78,6 +78,27 @@ describe.skipIf(!DB)('stories et badge de fidélité', () => {
     expect((await call('GET', `/organizers/${o.body.organizerId}/stories`)).body.groups).toHaveLength(0);
   });
 
+  it('une seule publication dans le fil et en story ; « j’aime » sur une story', async () => {
+    const org = await mk('bo');
+    const fan = await mk('bf');
+    const o = await call('POST', '/auth/organizer', { orgName: `OrgB ${tag}`, country: 'HT' }, org.token);
+    await call('POST', `/orgs/${o.body.organizerId}/follow`, {}, fan.token);
+    const both = await call('POST', '/posts', { body: `Deux ${tag}`, story: true, post: true }, org.token);
+    expect(both.status, JSON.stringify(both.body)).toBe(200);
+    expect(both.body.kind).toBe('post');
+    expect((await call('GET', `/organizers/${o.body.organizerId}/posts`)).body.items).toHaveLength(1);
+    expect((await call('GET', '/stories', undefined, fan.token)).body.groups[0].items[0].id).toBe(both.body.id);
+    // après 24 h : plus en story, toujours dans les publications
+    await pool.query(`update posts set expires_at = now() - interval '1 minute' where id = $1`, [both.body.id]);
+    expect((await call('GET', '/stories', undefined, fan.token)).body.groups).toHaveLength(0);
+    expect((await call('GET', `/organizers/${o.body.organizerId}/posts`)).body.items).toHaveLength(1);
+    const st = await call('POST', '/posts', { body: `Story ${tag}`, story: true }, org.token);
+    const like = await call('POST', `/posts/${st.body.id}/like`, {}, fan.token);
+    expect(like.body).toEqual({ liked: true, likes: 1 });
+    expect((await call('GET', '/stories', undefined, fan.token)).body.groups[0].items[0].liked).toBe(true);
+    expect((await call('DELETE', `/posts/${st.body.id}/like`, undefined, fan.token)).body).toEqual({ liked: false, likes: 0 });
+  });
+
   it('badge Fidèle : 5 événements où l’on est entré, 3 mois à partir de la dernière entrée, renouvelable', async () => {
     const org = await mk('p');
     const buyer = await mk('b');

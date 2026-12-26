@@ -53,8 +53,8 @@ export interface FeedPost {
   kind?: 'post' | 'story'; expiresAt?: string;
 }
 export interface PostComment { id: string; postId: string; parentId?: string | null; body: string; createdAt: string; media: PostMedia[]; likes: number; liked: boolean; author: { name: string; avatarUrl?: string; isOrganizer: boolean }; mine: boolean; canDelete: boolean; replies?: PostComment[] }
-export const createPost = (body: string, style: string, media: MediaIn[], story = false, eventId?: string) =>
-  http<FeedPost>('/posts', { method: 'POST', body: JSON.stringify({ body, style, media: media.length ? media : undefined, story: story || undefined, eventId }) });
+export const createPost = (body: string, style: string, media: MediaIn[], story = false, eventId?: string, post = false) =>
+  http<FeedPost>('/posts', { method: 'POST', body: JSON.stringify({ body, style, media: media.length ? media : undefined, story: story || undefined, post: (story && post) || undefined, eventId }) });
 export const deletePost = (id: string) => http<null>(`/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const likePost = (id: string, on: boolean) => http<{ liked: boolean; likes: number }>(`/posts/${encodeURIComponent(id)}/like`, { method: on ? 'POST' : 'DELETE', ...(on ? { body: '{}' } : {}) });
 export const listPostComments = (id: string, before?: string) =>

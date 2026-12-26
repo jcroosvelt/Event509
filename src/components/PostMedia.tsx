@@ -38,12 +38,13 @@ export function MediaGrid({ media }: { media?: PostMedia[] }) {
   const files = media.filter((m) => m.kind !== 'sticker');
   return (
     <div className="mt-2">
+      {/* Chaque photo en entier (jamais recadrée), l'une sous l'autre */}
       {files.length > 0 && (
-        <div className={files.length === 1 ? '' : 'grid grid-cols-2 gap-1'}>
+        <div className="space-y-1">
           {files.map((m) => m.kind === 'video'
             // eslint-disable-next-line jsx-a11y/media-has-caption -- vidéos envoyées par les membres : aucune piste de sous-titres
-            ? <video key={m.id} src={m.url} controls preload="none" playsInline className="max-h-80 w-full rounded-xl bg-black" />
-            : <img key={m.id} src={m.url} alt="" loading="lazy" className="max-h-80 w-full rounded-xl object-cover" />)}
+            ? <video key={m.id} src={m.url} controls preload="none" playsInline className="max-h-[70vh] w-full rounded-xl bg-black" />
+            : <img key={m.id} src={m.url} alt="" loading="lazy" className="h-auto w-full rounded-xl" />)}
         </div>
       )}
       {stickers.length > 0 && <p className="mt-1 text-6xl" aria-hidden>{stickers.map((s) => s.sticker).join(' ')}</p>}

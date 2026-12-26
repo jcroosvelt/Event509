@@ -1,7 +1,7 @@
 import type { EventItem } from '../../src/types.js';
 import { all, db, one, tx } from './db.js';
 import { newId } from './auth.js';
-import { notifyUsers } from './push.js';
+import { claimOnce, notifyUsers } from './push.js';
 import { cleanText, likesFor, type SocialDeps } from './social.js';
 import { attachMedia, dropMedia, mediaFor, TEXT_STYLES, type MediaOut } from './media.js';
 import type { Ctx, UserRow } from './routes.js';
@@ -92,6 +92,9 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     if (!body && !hasMedia) fail(422, 'Écrivez un texte ou ajoutez une photo ou une vidéo');
     // Story : publiée à tout moment (avant, pendant, après l'événement), visible 24 h
     const story = c.body.story === true;
+    // Une organisation peut publier la même publication dans le fil ET en story (24 h) en une seule fois
+    const both = story && c.body.post === true && !!orgId;
+    const asPost = !story || both;
     const style = (TEXT_STYLES as readonly string[]).includes(str(c.body.style, 20)) ? str(c.body.style, 20) : 'plain';
     // Un fond coloré n'a de sens que pour un texte seul : avec des médias on garde le style « plain »
     const finalStyle = hasMedia ? 'plain' : style;
@@ -109,11 +112,11 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
       const has = await one(`select 1 from tickets t join orders o on o.id = t.order_id where o.user_id = $1 and t.event_id = $2 and t.status in ('valid','used')`, [u.id, ev!.id]);
       if (!has) fail(403, 'Vous devez avoir un billet pour cet événement');
     }
-    if (!story && body && (await one(`select 1 from posts where user_id = $1 and body = $2 and kind = 'post' and created_at > now() - interval '1 hour'`, [u.id, body]))) fail(409, 'Vous avez déjà publié ce texte');
+    if (asPost && body && (await one(`select 1 from posts where user_id = $1 and body = $2 and kind = 'post' and created_at > now() - interval '1 hour'`, [u.id, body]))) fail(409, 'Vous avez déjà publié ce texte');
     const id = newId('po');
     await tx(async (q) => {
       await q.query(`insert into posts (id, user_id, organizer_id, event_id, body, style, kind, expires_at) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [id, u.id, orgId, ev?.id ?? null, body, finalStyle, story ? 'story' : 'post', story ? new Date(Date.now() + STORY_HOURS * 3600_000) : null]);
+        [id, u.id, orgId, ev?.id ?? null, body, finalStyle, asPost ? 'post' : 'story', story ? new Date(Date.now() + STORY_HOURS * 3600_000) : null]);
       await attachMedia(q, fail, 'post', id, u.id, rawMedia);
     });
     // Les abonnés de l'organisation sont prévenus (pas pour la story d'un membre)
@@ -121,7 +124,7 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
       const orgRow = await one<{ name: string }>(`select data->>'name' as name from organizers where id = $1`, [orgId]);
       const ids = (await all<{ user_id: string }>(`select user_id from follows where organizer_id = $1 and user_id <> $2 limit 5000`, [orgId, u.id])).map((r) => r.user_id);
       for (let i = 0; i < ids.length; i += 100)
-        await notifyUsers(ids.slice(i, i + 100), { title: `${orgRow?.name ?? 'Un organisateur'} ${story ? 'a ajouté une story' : 'a publié'}`, body: (body || (story ? 'Nouvelle story' : 'Nouvelle publication')).slice(0, 100), url: '/fil', channel: 'updates' });
+        await notifyUsers(ids.slice(i, i + 100), { title: `${orgRow?.name ?? 'Un organisateur'} ${asPost ? 'a publié' : 'a ajouté une story'}`, body: (body || (asPost ? 'Nouvelle publication' : 'Nouvelle story')).slice(0, 100), url: '/fil', channel: 'updates' });
     } catch (e) {
       console.error('[posts] notification', e);
     }
@@ -167,7 +170,8 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     // Les stories pas encore vues d'abord, puis les plus récentes
     return [...by.values()].sort((a, b) => (a.seen === b.seen ? (a.latest < b.latest ? 1 : -1) : a.seen ? 1 : -1));
   }
-  const STORY_WHERE = `p.kind = 'story' and not p.hidden and p.expires_at > now()`;
+  // Une story a une date d'expiration ; une publication « fil + story » aussi (elle reste ensuite dans le fil)
+  const STORY_WHERE = `not p.hidden and p.expires_at > now()`;
   const myStories: Handler = async (c) => {
     const u = auth(c);
     const rows = await all<PostRow>(
@@ -196,7 +200,7 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
   const viewStory: Handler = async (c) => {
     const u = auth(c);
     await rateLimit(`storyview:${u.id}`, 300, 60);
-    const r = await one(`select 1 from posts where id = $1 and kind = 'story'`, [c.params.id]);
+    const r = await one(`select 1 from posts where id = $1 and (kind = 'story' or expires_at > now())`, [c.params.id]);
     if (!r) fail(404, 'Story introuvable');
     await db().query(`insert into story_views (story_id, user_id) values ($1,$2) on conflict do nothing`, [c.params.id, u.id]);
     return null;
@@ -205,11 +209,19 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
   // ---------- « J'aime » ----------
   const like = (on: boolean): Handler => async (c) => {
     const u = auth(c);
-    const p = await visiblePost(c.params.id!);
+    // « J'aime » : publications, et stories encore visibles
+    const p = await one<{ id: string; user_id: string; kind: string }>(`select id, user_id, kind from posts where id = $1 and not hidden and (kind = 'post' or expires_at > now())`, [c.params.id]);
+    if (!p) fail(404, 'Publication introuvable');
     await rateLimit(`like:${u.id}`, 120, 60);
-    if (on) await db().query(`insert into post_likes (post_id, user_id) values ($1,$2) on conflict do nothing`, [p.id, u.id]);
-    else await db().query(`delete from post_likes where post_id = $1 and user_id = $2`, [p.id, u.id]);
-    const n = Number((await one<{ n: string }>(`select count(*) as n from post_likes where post_id = $1`, [p.id]))?.n ?? 0);
+    if (on) {
+      const added = await db().query(`insert into post_likes (post_id, user_id) values ($1,$2) on conflict do nothing`, [p!.id, u.id]);
+      // L'auteur d'une story est prévenu (une seule fois par personne)
+      if (added.rowCount && p!.kind === 'story' && p!.user_id !== u.id && (await claimOnce(`story-like:${p!.id}:${u.id}`))) {
+        await notifyUsers([p!.user_id], { title: 'J’aime sur votre story', body: `${shortName((u.data.name as string) ?? '')} aime votre story`, url: '/fil', channel: 'updates' }).catch(() => 0);
+      }
+    }
+    else await db().query(`delete from post_likes where post_id = $1 and user_id = $2`, [p!.id, u.id]);
+    const n = Number((await one<{ n: string }>(`select count(*) as n from post_likes where post_id = $1`, [p!.id]))?.n ?? 0);
     return { liked: on, likes: n };
   };
 

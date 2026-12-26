@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, ImagePlus, MessageCircle, Smile, Trash2, X } from 'lucide-react';
+import { Heart, ImagePlus, MessageCircle, Smile, Trash2, X, Share2 } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { addPostComment, createPost, deletePost, deletePostComment, likePost, likePostComment, listPostComments, type FeedPost, type PostComment } from '@/services/community';
 import { uploadMedia, type MediaIn } from '@/services/social';
@@ -143,6 +143,14 @@ export function PostCard({ post: initial, onRemoved }: { post: FeedPost; onRemov
       toast(t('Action impossible. Réessayez.'), 'error');
     }
   };
+  const share = async () => {
+    const url = `${location.origin}${post.event ? `/e/${post.event.slug}` : '/fil'}`;
+    const text = [post.author.name, post.body].filter(Boolean).join('\n');
+    try {
+      if (navigator.share) await navigator.share({ text, url });
+      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast(t('Lien copié')); }
+    } catch { /* partage fermé */ }
+  };
   const remove = async () => {
     if (!window.confirm(t('Supprimer cette publication ?'))) return;
     try { await deletePost(post.id); onRemoved(); } catch { toast(t('Suppression impossible. Réessayez.'), 'error'); }
@@ -169,6 +177,9 @@ export function PostCard({ post: initial, onRemoved }: { post: FeedPost; onRemov
         <button type="button" aria-expanded={open} className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-muted hover:text-ink" onClick={() => setOpen((v) => !v)}>
           <MessageCircle className="h-5 w-5" aria-hidden /> {post.commentCount || t('Commenter')}
         </button>
+        <button type="button" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-muted hover:text-ink" onClick={() => void share()}>
+          <Share2 className="h-5 w-5" aria-hidden /> {t('Partager')}
+        </button>
         <span className="ml-auto flex gap-3 text-xs font-semibold text-ink-muted">
           {user && !post.mine && <ReportContent kind="post" targetId={post.id} />}
           {post.canDelete && <button type="button" className="hover:text-red-600" onClick={() => void remove()}><Trash2 className="mr-1 inline h-3 w-3" aria-hidden />{t('Supprimer')}</button>}
@@ -188,7 +199,9 @@ export function PostComposer({ onDone, memberEvents }: { onDone: () => void; mem
   const [stickers, setStickers] = useState<string[]>([]);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [story, setStory] = useState(!!memberEvents);
+  // Publication seulement, story seulement, ou les deux (un membre : story seulement)
+  const [where, setWhere] = useState<'post' | 'story' | 'both'>(memberEvents ? 'story' : 'post');
+  const story = where !== 'post';
   const [eventId, setEventId] = useState(memberEvents?.[0]?.id ?? '');
   const ready = text.trim() || files.length || stickers.length;
   const send = async () => {
@@ -197,8 +210,8 @@ export function PostComposer({ onDone, memberEvents }: { onDone: () => void; mem
       const media: MediaIn[] = [];
       for (const f of files) media.push({ fileId: (await uploadMedia(f)).fileId });
       for (const s of stickers) media.push({ kind: 'sticker', sticker: s });
-      await createPost(text, style, media, story, memberEvents ? eventId : undefined);
-      setText(''); setFiles([]); setStickers([]); setStyle('plain'); setStory(false);
+      await createPost(text, style, media, story, memberEvents ? eventId : undefined, where === 'both');
+      setText(''); setFiles([]); setStickers([]); setStyle('plain'); setWhere('post');
       onDone();
     } catch (e) {
       toast(e instanceof Error ? e.message : t('Action impossible. Réessayez.'), 'error');
@@ -208,7 +221,7 @@ export function PostComposer({ onDone, memberEvents }: { onDone: () => void; mem
   };
   return (
     <Card className="mb-5">
-      <h2 className="mb-2 font-bold">{story ? t('Nouvelle story') : t('Nouvelle publication')}</h2>
+      <h2 className="mb-2 font-bold">{where === 'story' ? t('Nouvelle story') : t('Nouvelle publication')}</h2>
       <Textarea rows={4} value={text} maxLength={2000} placeholder={t('Quoi de neuf ?')} aria-label={t('Quoi de neuf ?')} onChange={(e) => setText(e.target.value)} />
       {text.trim() && files.length === 0 && style !== 'plain' && <div className="mt-2"><StyledText text={text} style={style} /></div>}
       {(files.length > 0 || stickers.length > 0) && (
@@ -243,8 +256,14 @@ export function PostComposer({ onDone, memberEvents }: { onDone: () => void; mem
           <select value={eventId} onChange={(e) => setEventId(e.target.value)} className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm">{memberEvents.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}</select>
         </label>
       )}
-      {!memberEvents && <label className="mt-2 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={story} onChange={(e) => setStory(e.target.checked)} className="h-4 w-4" /> {t('Publier en story (visible 24 h)')}</label>}
-      <p className="mt-1 text-xs text-ink-muted">{story ? t('Une story disparaît après 24 h. Vos abonnés sont prévenus.') : t('Vos abonnés sont prévenus.')}</p>
+      {!memberEvents && (
+        <div role="radiogroup" aria-label={t('Où publier')} className="mt-2 flex flex-wrap gap-2">
+          {([['post', t('Publication')], ['story', t('Story (24 h)')], ['both', t('Les deux')]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={where === id} onClick={() => setWhere(id)} className={cx('rounded-full border px-4 py-1.5 text-sm font-bold', where === id ? 'border-brand bg-brand-50 text-brand-ink' : 'border-line text-ink-muted')}>{label}</button>
+          ))}
+        </div>
+      )}
+      <p className="mt-1 text-xs text-ink-muted">{where === 'both' ? t('Publiée dans le fil et en story (la story disparaît après 24 h).') : story ? t('Une story disparaît après 24 h. Vos abonnés sont prévenus.') : t('Vos abonnés sont prévenus.')}</p>
     </Card>
   );
 }
