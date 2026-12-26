@@ -21,6 +21,11 @@
 - Image : H.264, son AAC, débit constant 2,5 à 6 Mbit/s, image clé toutes les 2 à 4 s. Comptez 10 à 30 s de décalage.
 - L'équipe voit l'image avant les spectateurs : ils n'y ont accès que 15 minutes avant l'heure, ou au démarrage manuel.
 
+## Filmer avec le téléphone (application)
+1. Administration ou Espace organisateur → **Directs en ligne** → « Configurer le direct » → **Caméra du téléphone ou OBS**.
+2. « Filmer avec ce téléphone » (aussi dans « Régler le direct »), autoriser la caméra et le micro, puis « Démarrer le direct ».
+L'image part en RTMPS (720p, 2,5 Mbit/s) vers la même régie qu'OBS ; l'application doit rester ouverte à l'écran. Pas encore possible depuis un navigateur.
+
 ## Activer la régie intégrée (propriétaire de la plateforme)
 Créer un compte Cloudflare, activer **Stream** (payant : stockage des enregistrements et minutes regardées, voir les tarifs Cloudflare),
 créer un jeton d'API limité à « Stream : Edit », puis ajouter dans Vercel (Production) `CLOUDFLARE_STREAM_ACCOUNT_ID`,

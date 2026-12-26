@@ -2719,5 +2719,7 @@
   "Un direct Zoom se regarde seulement dans l’application EVENT509.": "A Zoom stream can only be watched in the EVENT509 app.",
   "Ce direct Zoom se regarde dans l’application EVENT509": "This Zoom stream is watched in the EVENT509 app",
   "Installez l’application, connectez-vous avec le même compte, puis ouvrez cet événement.": "Install the app, sign in with the same account, then open this event.",
-  "Télécharger l’application": "Download the app"
+  "Télécharger l’application": "Download the app",
+  "Caméra du téléphone ou OBS": "Phone camera or OBS",
+  "Aucun lien à saisir : filmez avec l’application EVENT509 (« Filmer avec ce téléphone ») ou diffusez avec OBS depuis la régie.": "No link needed: film with the EVENT509 app (“Film with this phone”) or broadcast with OBS from the control room."
 }

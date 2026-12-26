@@ -2719,5 +2719,7 @@
   "Un direct Zoom se regarde seulement dans l’application EVENT509.": "Un directo de Zoom solo se ve en la aplicación EVENT509.",
   "Ce direct Zoom se regarde dans l’application EVENT509": "Este directo de Zoom se ve en la aplicación EVENT509",
   "Installez l’application, connectez-vous avec le même compte, puis ouvrez cet événement.": "Instale la aplicación, inicie sesión con la misma cuenta y abra este evento.",
-  "Télécharger l’application": "Descargar la aplicación"
+  "Télécharger l’application": "Descargar la aplicación",
+  "Caméra du téléphone ou OBS": "Cámara del teléfono u OBS",
+  "Aucun lien à saisir : filmez avec l’application EVENT509 (« Filmer avec ce téléphone ») ou diffusez avec OBS depuis la régie.": "No hace falta enlace: filme con la aplicación EVENT509 («Filmar con este teléfono») o emita con OBS desde el control."
 }
