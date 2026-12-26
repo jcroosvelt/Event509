@@ -45,3 +45,13 @@ testés avec une imitation.
 - Zoom ne garantit pas son client web sur téléphone : à essayer sur un vrai appareil avant un événement.
 - Présence, chat et réactions passent par des requêtes régulières (3 à 10 s) : à surveiller au-delà de quelques centaines de spectateurs.
 - Les sessions et dates récurrentes d'un événement partagent le même direct.
+
+## Filmer depuis le site (studio navigateur) : LiveKit
+Un navigateur ne sait pas envoyer de RTMP. Chemin : caméra du téléphone → salon LiveKit → envoi RTMP vers Mux → spectateurs
+(lecture Mux, mêmes droits qu'avant). Les spectateurs ne se connectent jamais à LiveKit. Volontairement absents : appels, réunions,
+invités sur scène, enregistrement chez LiveKit. Dans l'application, l'écran « Filmer avec ce téléphone » envoie directement à Mux.
+
+Activation : régie Mux d'abord, puis créer un projet sur cloud.livekit.io et ajouter dans Vercel (Production) `LIVEKIT_URL`,
+`LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, puis redéployer. Offre gratuite : 60 minutes d'envoi par mois, bloquée au-delà
+(vérifier les tarifs actuels). Serveur LiveKit sur VPS : changer les variables et ajouter son adresse `wss://` à la règle
+`connect-src` de `/direct/` dans `vercel.json`. Non essayé avec un vrai compte.

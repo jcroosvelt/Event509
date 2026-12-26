@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ArrowLeft, Clapperboard, Eye, ExternalLink, MonitorPlay, Settings2, Ticket } from 'lucide-react';
+import { ArrowLeft, Clapperboard, Eye, ExternalLink, MonitorPlay, Settings2, Ticket, Video } from 'lucide-react';
 import { getEvent } from '@/services/api';
 import { ApiError } from '@/lib/errors';
 import { REACTIONS, stream, type LiveMessage, type StreamState } from '@/services/stream';
@@ -11,6 +11,8 @@ import { parseVideo } from '@/lib/video';
 import { EventCover } from '@/components/events';
 import { LivePlayer } from '@/components/live/LivePlayer';
 import { LiveChat } from '@/components/live/LiveChat';
+import { BrowserStudio } from '@/components/live/BrowserStudio';
+import { inApp } from '@/lib/appBridge';
 import { LiveControls } from '@/components/live/LiveControls';
 import { Button, IconButton, Loading } from '@/components/ui';
 import NotFound from './NotFound';
@@ -53,6 +55,7 @@ export default function Live() {
   const [elsewhere, setElsewhere] = useState(false);
   const [wide, setWide] = useState(false);
   const [panel, setPanel] = useState(false);
+  const [studio, setStudio] = useState(false);
   const [floats, setFloats] = useState<{ id: number; e: string; dx: number; x: number }[]>([]);
   const [target, setTarget] = useState(0);
   const device = useRef(crypto.randomUUID());
@@ -153,6 +156,8 @@ export default function Live() {
         <h1 className="min-w-0 flex-1 truncate font-bold">{ev.title}</h1>
         {live && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-1 text-xs font-bold text-white"><span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none" /> {t('En direct')}</span>}
         {st && (live || st.viewers > 0) && <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold tabular-nums text-ink-soft" title={t('Spectateurs en ce moment')}><Eye className="h-4 w-4" aria-hidden /> {num(st.viewers, lang)}<span className="sr-only"> {t('Spectateurs en ce moment')}</span></span>}
+        {/* Dans l'application, on filme avec l'écran prévu pour cela */}
+        {st?.manage && st.studio && !inApp() && <IconButton tone="soft" label={t('Filmer depuis ce navigateur')} onClick={() => setStudio(true)}><Video className="h-5 w-5" aria-hidden /></IconButton>}
         {st?.manage && <IconButton tone="soft" label={t('Régler le direct')} onClick={() => setPanel(true)}><Settings2 className="h-5 w-5" aria-hidden /></IconButton>}
       </header>
 
@@ -219,6 +224,7 @@ export default function Live() {
           />
         )}
       </main>
+      {st?.manage && studio && <BrowserStudio eventId={ev.id} open={studio} onClose={() => setStudio(false)} onChanged={() => void load()} />}
       {st?.manage && panel && <LiveControls eventId={ev.id} state={st} onState={setSt} open={panel} onClose={() => setPanel(false)} />}
     </div>
   );

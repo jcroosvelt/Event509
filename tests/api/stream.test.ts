@@ -166,7 +166,13 @@ describe.skipIf(!DB)('Direct en ligne', () => {
     let made = 0;
     const real = globalThis.fetch;
     const calls: string[] = [];
+    const relay: { method: string; body: Record<string, unknown> }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (String(url).startsWith('https://essai.livekit.cloud/')) {
+        const method = String(url).split('/').at(-1)!;
+        relay.push({ method, body: JSON.parse(String(init.body)) });
+        return Response.json(method === 'ListEgress' ? { items: relay.some((x) => x.method === 'StartParticipantEgress') ? [{ egress_id: 'EG_1' }] : [] } : { egress_id: 'EG_1' });
+      }
       const path = String(url).replace('https://api.mux.com', '');
       if (path === String(url)) return real(url, init);
       calls.push(`${init.method} ${path}`);
@@ -204,6 +210,26 @@ describe.skipIf(!DB)('Direct en ligne', () => {
       expect(claims).toMatchObject({ sub: 'lecture1', aud: 'v' });
       expect(claims.exp - Date.now() / 1000).toBeLessThanOrEqual(12 * 3600);
       expect((await call('GET', base, undefined, x.token)).body.url).toBe(seen.url);
+      // Studio navigateur : désactivé sans LiveKit, puis jeton limité au salon de l'événement et envoi vers la régie
+      expect((await call('POST', `${base}/studio`, {}, org.token)).status).toBe(503);
+      Object.assign(process.env, { LIVEKIT_URL: 'wss://essai.livekit.cloud', LIVEKIT_API_KEY: 'lk-cle', LIVEKIT_API_SECRET: 'lk-secret' });
+      expect((await call('POST', `${base}/studio`, {}, x.token)).status).toBe(403);
+      expect((await call('POST', `${base}/studio/relay`, { on: true }, x.token)).status).toBe(403);
+      expect((await call('GET', base, undefined, org.token)).body.studio).toBe(true);
+      expect((await call('GET', base, undefined, x.token)).body.studio).toBeUndefined();
+      const access = (await call('POST', `${base}/studio`, { room: 'autre' }, org.token)).body;
+      expect(access.url).toBe('wss://essai.livekit.cloud');
+      expect(JSON.stringify(access)).not.toContain('lk-secret');
+      const [jh, jp, js] = access.token.split('.') as [string, string, string];
+      const { createHmac } = await import('node:crypto');
+      expect(createHmac('sha256', 'lk-secret').update(`${jh}.${jp}`).digest('base64url')).toBe(js);
+      const grant = JSON.parse(Buffer.from(jp, 'base64url').toString());
+      expect(grant.video).toMatchObject({ room: `direct-${r.body.id}`, roomJoin: true, canSubscribe: false, canPublishData: false });
+      expect(grant.exp - Date.now() / 1000).toBeLessThanOrEqual(600);
+      expect((await call('POST', `${base}/studio/relay`, { on: true, portrait: true }, org.token)).status).toBe(204);
+      expect(relay.at(-1)).toMatchObject({ method: 'StartParticipantEgress', body: { room_name: `direct-${r.body.id}`, preset: 'PORTRAIT_H264_720P_30', stream_outputs: [{ protocol: 'RTMP', urls: ['rtmps://global-live.mux.com:443/app/CLE-REGIE-2'] }] } });
+      expect((await call('POST', `${base}/studio/relay`, { on: false }, org.token)).status).toBe(204);
+      expect(relay.at(-1)).toEqual({ method: 'StopEgress', body: { egress_id: 'EG_1' } });
       // L'essai de 5 minutes est terminé : une entrée neuve est préparée
       status = 'disabled';
       await call('GET', `${base}/ingest`, undefined, org.token);
@@ -211,6 +237,7 @@ describe.skipIf(!DB)('Direct en ligne', () => {
     } finally {
       vi.unstubAllGlobals();
       for (const k of ['TOKEN_ID', 'TOKEN_SECRET', 'TEST_MODE']) delete process.env[`MUX_${k}`];
+      for (const k of ['URL', 'API_KEY', 'API_SECRET']) delete process.env[`LIVEKIT_${k}`];
       await pool.query(`delete from stream_keys where account = 'acct'`);
     }
   });

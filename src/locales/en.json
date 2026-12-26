@@ -2721,5 +2721,14 @@
   "Installez l’application, connectez-vous avec le même compte, puis ouvrez cet événement.": "Install the app, sign in with the same account, then open this event.",
   "Télécharger l’application": "Download the app",
   "Caméra du téléphone ou OBS": "Phone camera or OBS",
-  "Aucun lien à saisir : filmez avec l’application EVENT509 (« Filmer avec ce téléphone ») ou diffusez avec OBS depuis la régie.": "No link needed: film with the EVENT509 app (“Film with this phone”) or broadcast with OBS from the control room."
+  "Aucun lien à saisir : filmez avec l’application EVENT509 (« Filmer avec ce téléphone ») ou diffusez avec OBS depuis la régie.": "No link needed: film with the EVENT509 app (“Film with this phone”) or broadcast with OBS from the control room.",
+  "Filmer depuis ce navigateur": "Film from this browser",
+  "Autorisez la caméra et le micro dans le navigateur.": "Allow camera and microphone access in your browser.",
+  "Terminer le direct pour tous les spectateurs ?": "End the live stream for all viewers?",
+  "Gardez cette page ouverte et l’écran allumé pendant tout le direct. Le direct est enregistré par le service vidéo.": "Keep this page open and the screen on for the whole stream. The stream is recorded by the video service.",
+  "Changer de caméra": "Switch camera",
+  "Micro coupé": "Microphone off",
+  "Couper le micro": "Mute microphone",
+  "Passer en direct": "Go live",
+  "Connexion…": "Connecting…"
 }

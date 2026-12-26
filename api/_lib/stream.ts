@@ -2,6 +2,7 @@ import type { EventItem, IssuedTicket } from '../../src/types.js';
 import { all, db, one } from './db.js';
 import { shortName } from './community.js';
 import { cleanText } from './social.js';
+import { cameraAccess, startRelay, stopRelay, studioAvailable } from './studio.js';
 import { createInput, getInput, hasSignal, inputUsable, lastRecording, livePlayback, playbackUrl, regieAvailable, rotateInput } from './regie.js';
 import { notifyUsers } from './push.js';
 import type { Ctx, UserRow } from './routes.js';
@@ -131,7 +132,7 @@ export function streamRoutes(h: StreamDeps): [string, string, Handler][] {
       ...(canWatch ? { chatOn: s.chat_on, slow: s.slow_seconds, pinned: s.pinned, reactions: s.reactions, team, manage: !!c.user && canManage(c.user, ev), platform: ev.online!.platform } : {}),
       ...(url ? { url } : {}),
       ...(appOnly ? { appOnly } : {}),
-      ...(team ? { peak: s.peak, state: s.state, regie: !!ev.online!.regie } : {}),
+      ...(team ? { peak: s.peak, state: s.state, regie: !!ev.online!.regie, studio: !!ev.online!.regie && studioAvailable() } : {}),
     };
   };
 
@@ -277,6 +278,56 @@ export function streamRoutes(h: StreamDeps): [string, string, Handler][] {
     return getStream(c);
   };
 
+  /** Entrée vidéo de l'événement, créée à la première demande. */
+  async function ensureInput(ev: EventItem) {
+    let id = (await streamRow(ev.id)).input_id;
+    // Entrée d'essai terminée ou effacée chez le service : on en prépare une neuve
+    if (id && !(await inputUsable(id))) {
+      await db().query(`update event_streams set input_id = null where event_id = $1 and input_id = $2`, [ev.id, id]);
+      id = null;
+    }
+    if (!id) {
+      const made = await createInput(ev.title.slice(0, 80));
+      // Deux membres de l'équipe en même temps : la première entrée enregistrée gagne
+      id = (await one<{ input_id: string }>(`insert into event_streams as es (event_id, input_id) values ($1,$2) on conflict (event_id) do update set input_id = coalesce(es.input_id, excluded.input_id) returning input_id`, [ev.id, made]))!.input_id;
+    }
+    return id!;
+  }
+  /** Seule l'équipe qui gère un événement en régie peut envoyer de la vidéo. */
+  async function broadcaster(c: Ctx) {
+    const u = auth(c);
+    const ev = await streamEvent(c);
+    if (!canManage(u, ev)) fail(403, 'Votre rôle ne permet pas cette action');
+    if (!ev.online!.regie) fail(409, 'Cet événement utilise un lien, pas la régie');
+    return { u, ev };
+  }
+  const room = (ev: EventItem) => `direct-${ev.id}`;
+
+  /** Studio navigateur : accès temporaire au salon de la caméra (le salon et les droits sont fixés ici, jamais par le client). */
+  const studio: Handler = async (c) => {
+    const { u, ev } = await broadcaster(c);
+    if (!studioAvailable()) fail(503, 'La diffusion depuis le navigateur n’est pas activée sur la plateforme');
+    await rateLimit(`live-studio:${u.id}`, 60, 60);
+    return cameraAccess(room(ev), `camera-${u.id}`);
+  };
+  /** Démarre ou arrête l'envoi de cette caméra vers la régie. */
+  const studioRelay: Handler = async (c) => {
+    const { u, ev } = await broadcaster(c);
+    if (!studioAvailable()) fail(503, 'La diffusion depuis le navigateur n’est pas activée sur la plateforme');
+    await rateLimit(`live-relay:${u.id}`, 60, 60);
+    try {
+      if (c.body.on === true) {
+        if (ev.status !== 'published') fail(409, 'Publiez l’événement avant de lancer le direct');
+        await startRelay(room(ev), `camera-${u.id}`, (await getInput(await ensureInput(ev))).rtmps, c.body.portrait === true);
+      } else await stopRelay(room(ev));
+    } catch (e) {
+      if (e instanceof Error && 'status' in e && e.status === 409) throw e;
+      console.error('[direct] studio', e);
+      fail(502, 'Le service vidéo ne répond pas. Réessayez.');
+    }
+    return null;
+  };
+
   /** Réglages à saisir dans OBS, vMix ou l'encodeur. Réservé à l'équipe qui gère l'événement ; « rotate » change la clé. */
   const ingest: Handler = async (c) => {
     const u = auth(c);
@@ -286,17 +337,7 @@ export function streamRoutes(h: StreamDeps): [string, string, Handler][] {
     if (!regieAvailable()) fail(503, 'La régie vidéo n’est pas activée sur la plateforme');
     await rateLimit(`live-ingest:${u.id}`, 600, 60);
     try {
-      let id = (await streamRow(ev.id)).input_id;
-      // Entrée d'essai terminée ou effacée chez le service : on en prépare une neuve
-      if (id && !(await inputUsable(id))) {
-        await db().query(`update event_streams set input_id = null where event_id = $1 and input_id = $2`, [ev.id, id]);
-        id = null;
-      }
-      if (!id) {
-        const made = await createInput(ev.title.slice(0, 80));
-        // Deux membres de l'équipe en même temps : la première entrée enregistrée gagne
-        id = (await one<{ input_id: string }>(`insert into event_streams as es (event_id, input_id) values ($1,$2) on conflict (event_id) do update set input_id = coalesce(es.input_id, excluded.input_id) returning input_id`, [ev.id, made]))!.input_id;
-      }
+      const id = await ensureInput(ev);
       const input = c.method === 'POST' ? await rotateInput(id) : await getInput(id);
       return {
         rtmps: { url: input.rtmps.url, key: input.rtmps.streamKey },
@@ -316,6 +357,8 @@ export function streamRoutes(h: StreamDeps): [string, string, Handler][] {
 
   return [
     ['GET', '/events/:id/stream', getStream],
+    ['POST', '/events/:id/stream/studio', studio],
+    ['POST', '/events/:id/stream/studio/relay', studioRelay],
     ['GET', '/events/:id/stream/ingest', ingest],
     ['POST', '/events/:id/stream/ingest', ingest],
     ['GET', '/stream/regie', regie],

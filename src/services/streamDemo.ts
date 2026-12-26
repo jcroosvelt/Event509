@@ -12,6 +12,9 @@ export const demoStream: StreamApi = {
   get: async () => ({ ...state }),
   ingest: async (_id, rotate) => ({ rtmps: { url: 'rtmps://demo.example.com/live/', key: rotate ? 'cle-de-demonstration-2' : 'cle-de-demonstration' }, srt: { url: 'srt://demo.example.com:778', streamId: 'demo', passphrase: 'phrase-de-demonstration' }, signal: false }),
   regieAvailable: async () => true,
+  // Pas de serveur en démonstration : le studio navigateur n'est pas proposé
+  studio: async () => ({ url: '', token: '' }),
+  studioRelay: async () => {},
   pulse: async (_id, _device, after) => ({ status: state.status, open: state.open, viewers: state.viewers, chatOn: !!state.chatOn, slow: state.slow ?? 0, pinned: state.pinned ?? null, reactions: { ...state.reactions }, messages: messages.filter((m) => m.id > after), removed, next: 3000 }),
   leave: () => {},
   say: async (_id, body) => {

@@ -25,6 +25,7 @@
     "hash-wasm": "4.12.0",
     "hls.js": "1.7.5",
     "jsqr": "^1.4.0",
+    "livekit-client": "^2.26.3",
     "lucide-react": "^0.460.0",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",

@@ -19,6 +19,7 @@
 - **APK** : ne plus compiler après chaque modification ; compiler SEULEMENT quand Joseph le demande (décidé le 23/12/2026). Le code de l'application est quand même testé et poussé.
 - **Direct en ligne** : garder les choix YouTube Live (avec lien) et Zoom ; l'architecture doit toujours prévoir la régie, les flux vidéo et les logiciels comme OBS (voir `docs/DIRECT.md`).
 - **Régie vidéo** : Mux (choisi le 26/12/2026 à la place de Cloudflare, trop cher) ; les organisateurs doivent pouvoir filmer avec leur téléphone.
+- **LiveKit** (document d’architecture modulaire de Joseph, 26/12/2026) : seulement ce qui est nécessaire. Activé : studio navigateur (filmer depuis le site, envoi vers Mux). Pas d’appels, de réunions, d’invités sur scène ni d’enregistrement LiveKit sans nouvelle demande.
 - **WhatsApp** : PAS pour le moment (aucun envoi WhatsApp). Rappels et alertes = notifications de l'application + e-mail.
 - **E-mails** : les e-mails (rappels, billets…) restent à brancher APRÈS l'achat du nom de domaine par Joseph. **À lui rappeler** : acheter le domaine, créer le compte Resend, vérifier le domaine d'envoi, ajouter `RESEND_API_KEY` et `MAIL_FROM` dans Vercel. Tant que ce n'est pas fait : notifications seulement.
 - **Notes en étoiles** : 5 étoiles, pour les ÉVÉNEMENTS (jamais pour les publications), possibles même avant l'événement.

@@ -5,7 +5,7 @@ export type StreamStatus = 'upcoming' | 'live' | 'ended';
 export interface StreamState {
   status: StreamStatus; open: boolean; startsIn: number; viewers: number; canWatch: boolean; replay: boolean; onlineTicketIds: string[];
   chatOn?: boolean; slow?: number; pinned?: string | null; reactions?: Record<string, number>; team?: boolean; manage?: boolean; platform?: string;
-  url?: string; /** Zoom : à regarder dans l'application, l'adresse n'est pas donnée au navigateur. */ appOnly?: boolean; regie?: boolean; peak?: number; state?: 'live' | 'ended' | null;
+  url?: string; /** Zoom : à regarder dans l'application, l'adresse n'est pas donnée au navigateur. */ appOnly?: boolean; regie?: boolean; /** Filmer depuis le navigateur est activé. */ studio?: boolean; peak?: number; state?: 'live' | 'ended' | null;
 }
 export interface LiveMessage { id: number; name: string; avatarUrl?: string; body: string; staff: boolean; at: string; mine: boolean }
 export interface Pulse { status: StreamStatus; open: boolean; viewers: number; chatOn: boolean; slow: number; pinned: string | null; reactions: Record<string, number>; messages: LiveMessage[]; removed: number[]; next: number }
@@ -29,6 +29,8 @@ export interface StreamApi {
   control(id: string, c: StreamControl): Promise<StreamState>;
   ingest(id: string, rotate?: boolean): Promise<Ingest>;
   regieAvailable(): Promise<boolean>;
+  studio(id: string): Promise<{ url: string; token: string }>;
+  studioRelay(id: string, on: boolean, portrait?: boolean): Promise<void>;
 }
 
 /** Direct en ligne ; en démonstration (aucun serveur), un faux direct permet d'essayer le lecteur et le chat. */
@@ -43,4 +45,6 @@ export const stream: StreamApi = DEMO ? demoStream : {
   control: (id, c) => http<StreamState>(`${path(id)}/control`, post(c)),
   ingest: (id, rotate) => http<Ingest>(`${path(id)}/ingest`, rotate ? post({}) : {}),
   regieAvailable: () => http<{ available: boolean }>('/stream/regie').then((r) => r.available),
+  studio: (id) => http<{ url: string; token: string }>(`${path(id)}/studio`, post({})),
+  studioRelay: (id, on, portrait) => http<void>(`${path(id)}/studio/relay`, post({ on, portrait })),
 };

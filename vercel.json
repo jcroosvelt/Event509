@@ -208,7 +208,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'sha256-L33V/Z7f/mfhhO29CJKiN8PZQfuXchj5KXY7oetxFZc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://vimeo.com https://www.facebook.com https://player.twitch.tv; media-src 'self' blob: https:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+          "value": "default-src 'self'; script-src 'self' 'sha256-L33V/Z7f/mfhhO29CJKiN8PZQfuXchj5KXY7oetxFZc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss://*.livekit.cloud; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://vimeo.com https://www.facebook.com https://player.twitch.tv; media-src 'self' blob: https:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
         },
         {
           "key": "X-Frame-Options",
@@ -224,7 +224,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(self), microphone=(), geolocation=(self), payment=(self), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
+          "value": "camera=(self), microphone=(self), geolocation=(self), payment=(self), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
         },
         {
           "key": "Cross-Origin-Opener-Policy",
