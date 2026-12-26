@@ -577,7 +577,9 @@ test.describe('barre flottante (mobile)', () => {
     const bar = page.getByRole('navigation', { name: 'Mon espace' }).last();
     await expect(bar.getByRole('link', { name: 'Accueil' })).toBeVisible();
     await expect(bar.getByRole('link', { name: 'Explorer' })).toBeVisible();
-    // Toucher l'onglet actif (sur /compte : Profil) : la barre se replie (bouton rond · pilule du contexte · avatar)
+    // « Profil » mène à la page profil (la même que dans le menu) ; la retoucher replie la barre (bouton rond · contexte · avatar)
+    await bar.getByRole('link', { name: 'Profil' }).click();
+    await expect(page).toHaveURL(/\/compte\/profil$/);
     await bar.getByRole('link', { name: 'Profil' }).click();
     await expect(bar.getByRole('button', { name: 'Afficher les onglets' })).toBeVisible();
     await expect(bar.getByRole('link', { name: 'Explorer' })).toBeHidden();
@@ -658,4 +660,18 @@ test.describe('espace acheteur', () => {
     await page.getByRole('button', { name: 'Activer l’espace organisateur' }).click();
     await expect(page).toHaveURL(/\/organisateur/);
   });
+});
+
+test('profil d’organisateur : onglets, à propos, et recherche par nom dans Explorer', async ({ page }) => {
+  await page.goto('/explorer?q=lakay');
+  const orgs = page.getByRole('region', { name: 'Organisateurs' });
+  await orgs.getByRole('link', { name: /Lakay Productions/ }).click();
+  await expect(page).toHaveURL(/\/o\/lakay-productions/);
+  const tabs = page.getByRole('navigation', { name: 'Sections du profil' });
+  await tabs.getByRole('button', { name: 'Événements' }).click();
+  await expect(page).toHaveURL(/onglet=evenements/);
+  await tabs.getByRole('button', { name: 'Reels' }).click();
+  await expect(page.getByText('Aucun reel pour le moment')).toBeVisible();
+  await tabs.getByRole('button', { name: 'À propos' }).click();
+  await expect(page.getByRole('heading', { name: 'À propos' })).toBeVisible();
 });

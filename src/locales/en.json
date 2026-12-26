@@ -454,7 +454,6 @@
   "Événement modifié ou reporté": "Event changed or postponed",
   "Événement publié !": "Event published!",
   "Événement unique": "One-time event",
-  "Événement, lieu, artiste…": "Event, venue, artist…",
   "Événements": "Events",
   "Événements à valider": "Events to approve",
   "Événements actifs": "Active events",
@@ -2672,5 +2671,14 @@
   "Aucun lien à saisir. Après l’enregistrement, ouvrez la page du direct : « Régler le direct » donne le serveur et la clé à saisir dans OBS, vMix ou votre encodeur.": "No link to enter. After saving, open the live page: “Live stream settings” gives the server and key for OBS, vMix or your encoder.",
   "La réception directe d’OBS par EVENT509 n’est pas encore activée. En attendant, diffusez depuis OBS vers YouTube Live, Vimeo ou votre serveur, puis collez ici le lien de lecture.": "EVENT509 can’t receive OBS directly yet. In the meantime, stream from OBS to YouTube Live, Vimeo or your own server, then paste the playback link here.",
   "Lecture": "Play",
-  "Pause": "Pause"
+  "Pause": "Pause",
+  "Publications": "Posts",
+  "Sections du profil": "Profile sections",
+  "Aucun reel pour le moment": "No reels yet",
+  "Les vidéos publiées par cet organisateur apparaîtront ici.": "Videos posted by this organizer will appear here.",
+  "Aucune publication pour le moment": "No posts yet",
+  "Suivez cet organisateur pour voir ses prochaines publications.": "Follow this organizer to see their next posts.",
+  "Pas encore de description.": "No description yet.",
+  "Événement, organisateur, lieu, artiste…": "Event, organizer, venue, artist…",
+  "Rechercher un événement ou un organisateur": "Search for an event or an organizer"
 }

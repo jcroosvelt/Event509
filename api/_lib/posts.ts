@@ -148,7 +148,9 @@ export function postRoutes(h: SocialDeps): [string, string, Handler][] {
     if (!o) fail(404, 'Organisateur introuvable');
     const before = c.query.before && !Number.isNaN(Date.parse(c.query.before)) ? new Date(c.query.before).toISOString() : null;
     const rows = await all<PostRow>(
-      `${postSelect(3)} where p.organizer_id = $1 and p.kind = 'post' and not p.hidden and ($2::timestamptz is null or p.created_at < $2) order by p.created_at desc limit 20`, [o!.id, before, c.user?.id ?? '']);
+      `${postSelect(3)} where p.organizer_id = $1 and p.kind = 'post' and not p.hidden and ($2::timestamptz is null or p.created_at < $2)
+         and ($4::boolean is false or exists (select 1 from post_media m where m.owner_kind = 'post' and m.owner_id = p.id and m.kind = 'video'))
+       order by p.created_at desc limit 20`, [o!.id, before, c.user?.id ?? '', c.query.video === '1']);
     return { items: await postsOut(rows, c.user), hasMore: rows.length === 20 };
   };
 

@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, SearchX, SlidersHorizontal } from 'lucide-react';
 import { categories } from '@/data/mock';
-import { listEvents, type EventFilters } from '@/services/api';
+import { listEvents, searchOrganizers, type EventFilters } from '@/services/api';
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
 import { COUNTRIES, KNOWN_CITIES, countryName } from '@/data/countries';
 import { PersonalizeModal } from '@/components/PersonalizeModal';
-import { cx } from '@/lib/format';
-import { Button, Chip, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton, Toggle } from '@/components/ui';
+import { cx, num } from '@/lib/format';
+import { Avatar, Button, Chip, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton, Toggle } from '@/components/ui';
 import { CategoryIcon, EventCard } from '@/components/events';
 import type { CategoryId } from '@/types';
 
@@ -43,6 +44,7 @@ export default function Explore() {
   const { data, loading } = useAsync(() => listEvents(f), [params.toString(), place.country, place.city, profile.tastes.join(), profile.favorites.join(), profile.purchased.join(), profile.viewed.join()]);
   const activeCount = ['country', 'city', 'category', 'when', 'price', 'online'].filter((k) => params.get(k)).length;
   const count = data?.length ?? 0;
+  const orgs = searchOrganizers(f.q ?? '');
 
   const Filters = (
     <div className="space-y-5">
@@ -101,8 +103,8 @@ export default function Explore() {
       <h1 className="mb-4 text-3xl font-extrabold tracking-tight">{t('Explorer')}</h1>
       <div className="mb-4 flex gap-2" role="search">
         <div className="flex-1">
-          <label htmlFor="explore-q" className="sr-only">{t('Rechercher un événement')}</label>
-          <Input id="explore-q" type="search" icon={<Search className="h-4 w-4" />} value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('Événement, lieu, artiste…')} className="rounded-full" />
+          <label htmlFor="explore-q" className="sr-only">{t('Rechercher un événement ou un organisateur')}</label>
+          <Input id="explore-q" type="search" icon={<Search className="h-4 w-4" />} value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('Événement, organisateur, lieu, artiste…')} className="rounded-full" />
         </div>
         <Button variant="dark" className="h-12 lg:hidden" onClick={() => setOpen(true)} aria-label={activeCount ? t('Filtres ({n} actifs)', { n: activeCount }) : t('Filtres')}>
           <SlidersHorizontal className="h-4 w-4" aria-hidden /> {activeCount > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-white">{activeCount}</span>}
@@ -116,6 +118,25 @@ export default function Explore() {
           </Chip>
         ))}
       </div>
+
+      {orgs.length > 0 && (
+        <section aria-labelledby="h-orgs" className="mb-6">
+          <h2 id="h-orgs" className="mb-2 text-lg font-extrabold">{t('Organisateurs')}</h2>
+          <ul className="flex gap-3 overflow-x-auto pb-1">
+            {orgs.map((o) => (
+              <li key={o.id} className="shrink-0">
+                <Link to={`/o/${o.slug}`} className="flex w-64 items-center gap-3 rounded-3xl bg-surface p-3 shadow-card">
+                  <Avatar name={o.avatar} src={o.logo} size={48} />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1 text-sm font-bold"><span className="truncate">{o.name}</span> {o.verified && <VerifiedBadge size={16} />}</span>
+                    <span className="block truncate text-xs text-ink-muted">{t('{n} abonnés', { n: num(o.followers, lang) })}{o.city ? ` · ${o.city}` : ''}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
         <aside className="hidden lg:block" aria-label={t('Filtres')}>

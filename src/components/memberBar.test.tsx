@@ -50,6 +50,9 @@ describe('barre du bas : la même partout', () => {
     expect(b.labels).toEqual(reference);
     expect(b.current).toBe(current);
   });
+  it('« Profil » de la barre mène à la même page que « Profil » du menu', () => {
+    expect(memberBar(user, t).items.find((i) => i.label === 'Profil')!.to).toBe('/compte/profil');
+  });
   it('visiteur : seulement Accueil et Explorer', () => {
     const b = memberBar(null, t);
     expect(b.items.map((i) => i.label)).toEqual(['Accueil', 'Explorer']);

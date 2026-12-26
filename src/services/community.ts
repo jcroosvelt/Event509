@@ -73,6 +73,9 @@ export const getFeed = (before?: string) => http<{ items: FeedItem[]; hasMore: b
 /** Stories : publications des organisations visibles 24 h, regroupées par organisation (non vues d'abord). */
 export interface StoryGroup { org: { id: string; name: string; logo?: string; slug?: string; verified: boolean }; items: FeedPost[]; seen: boolean; latest: string }
 export const getStories = () => http<{ groups: StoryGroup[] }>('/stories').then((d) => d.groups);
+/** Publications d'un organisateur (page de profil) ; « videos » : seulement celles avec une vidéo (onglet Reels). */
+export const getOrgPosts = (orgId: string, videos = false, before?: string) =>
+  http<{ items: FeedPost[]; hasMore: boolean }>(`/organizers/${encodeURIComponent(orgId)}/posts?${new URLSearchParams({ ...(videos ? { video: '1' } : {}), ...(before ? { before } : {}) })}`);
 export const getOrgStories = (orgId: string) => http<{ groups: StoryGroup[] }>(`/organizers/${encodeURIComponent(orgId)}/stories`).then((d) => d.groups);
 export const markStorySeen = (id: string) => http<null>(`/stories/${encodeURIComponent(id)}/view`, { method: 'POST', body: '{}' });
 /** Badge de fidélité « Fidèle » : 5 événements, 3 mois renouvelable. */

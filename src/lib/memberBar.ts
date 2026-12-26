@@ -16,7 +16,8 @@ export function memberBar(user: AppUser | null | undefined, t: (fr: string) => s
     ...(user
       ? [
           { to: '/favoris', icon: Heart, label: t('Favoris'), also: ['/compte/favoris'] },
-          { to: '/compte', icon: User, label: t('Profil') },
+          // La même page que « Profil » dans le menu du compte (le tableau de bord allume aussi cet onglet)
+          { to: '/compte/profil', icon: User, label: t('Profil'), also: ['/compte'] },
         ]
       : []),
   ];

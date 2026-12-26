@@ -118,7 +118,7 @@ export default function Home() {
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder={t('Événement, lieu, artiste…')}
+              placeholder={t('Événement, organisateur, lieu, artiste…')}
               className="h-14 w-full rounded-full border border-line bg-surface pl-14 pr-32 text-sm shadow-card outline-none focus:border-brand"
             />
             <button type="submit" className="absolute right-2 top-2 h-10 rounded-full bg-contrast px-5 text-sm font-semibold text-on-contrast">{t('Rechercher')}</button>

@@ -62,7 +62,8 @@ export function FloatingBar({ items, label, title, subtitle, onProfile }: { item
   const avatarGap: CSSProperties = { marginLeft: tight ? 8 : 0, transition: `margin-left ${MS}ms ${SPRING}` };
 
   const onTab = (e: React.MouseEvent, i: BarItem) => {
-    if (active?.to === i.to) { e.preventDefault(); setMenu(false); setCompact(true); }
+    // Replier seulement quand on est déjà sur la page de l'onglet : depuis une page voisine, le toucher doit y mener
+    if (pathname === i.to) { e.preventDefault(); setMenu(false); setCompact(true); }
   };
 
   return (

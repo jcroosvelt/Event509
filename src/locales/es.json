@@ -454,7 +454,6 @@
   "Événement modifié ou reporté": "Evento modificado o aplazado",
   "Événement publié !": "¡Evento publicado!",
   "Événement unique": "Evento único",
-  "Événement, lieu, artiste…": "Evento, lugar, artista…",
   "Événements": "Eventos",
   "Événements à valider": "Eventos por validar",
   "Événements actifs": "Eventos activos",
@@ -2672,5 +2671,14 @@
   "Aucun lien à saisir. Après l’enregistrement, ouvrez la page du direct : « Régler le direct » donne le serveur et la clé à saisir dans OBS, vMix ou votre encodeur.": "No hay que escribir ningún enlace. Tras guardar, abre la página del directo: «Ajustes del directo» da el servidor y la clave para OBS, vMix o tu codificador.",
   "La réception directe d’OBS par EVENT509 n’est pas encore activée. En attendant, diffusez depuis OBS vers YouTube Live, Vimeo ou votre serveur, puis collez ici le lien de lecture.": "EVENT509 aún no recibe OBS directamente. Mientras tanto, emite desde OBS a YouTube Live, Vimeo o tu servidor y pega aquí el enlace de reproducción.",
   "Lecture": "Reproducir",
-  "Pause": "Pausa"
+  "Pause": "Pausa",
+  "Publications": "Publicaciones",
+  "Sections du profil": "Secciones del perfil",
+  "Aucun reel pour le moment": "Aún no hay reels",
+  "Les vidéos publiées par cet organisateur apparaîtront ici.": "Los videos publicados por este organizador aparecerán aquí.",
+  "Aucune publication pour le moment": "Aún no hay publicaciones",
+  "Suivez cet organisateur pour voir ses prochaines publications.": "Siga a este organizador para ver sus próximas publicaciones.",
+  "Pas encore de description.": "Aún no hay descripción.",
+  "Événement, organisateur, lieu, artiste…": "Evento, organizador, lugar, artista…",
+  "Rechercher un événement ou un organisateur": "Buscar un evento o un organizador"
 }

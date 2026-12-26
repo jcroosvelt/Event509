@@ -47,7 +47,7 @@ const slidesOf = (g: StoryGroup) => g.items.flatMap((item) => {
 });
 
 /** Lecteur plein écran façon Facebook / Instagram : photo ou vidéo entière, message, réactions et « j'aime » en bas. */
-function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; start: number; onClose: () => void }) {
+export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; start: number; onClose: () => void }) {
   const { t, lang, user } = useApp();
   const [pos, setPos] = useState({ g: start, i: 0 });
   const [text, setText] = useState('');

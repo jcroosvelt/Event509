@@ -338,9 +338,9 @@ export async function listEvents(f: EventFilters = {}): Promise<EventItem[]> {
   // Les événements privés (visibles seulement par leur organisation, l'administration et les acheteurs) ne figurent dans aucune liste publique
   let list = db.events.filter((e) => e.status === 'published' && !e.private);
   if (f.q) {
-    const q = f.q.toLowerCase();
+    const q = plainText(f.q);
     list = list.filter((e) =>
-      [e.title, e.description, e.venue?.city, e.venue?.name, ...(e.tags ?? [])].some((s) => s?.toLowerCase().includes(q)),
+      [e.title, e.description, e.venue?.city, e.venue?.name, getOrganizer(e.organizerId)?.name, ...(e.tags ?? [])].some((s) => s && plainText(s).includes(q)),
     );
   }
   if (f.country) list = list.filter((e) => countryOfEvent(e) === f.country);
@@ -382,6 +382,17 @@ export async function getEvent(idOrSlug: string) {
   await wait(150);
   const e = db.events.find((x) => x.id === idOrSlug || x.slug === idOrSlug);
   return e ? clone(e) : null;
+}
+
+/** Recherche sans tenir compte des majuscules ni des accents. */
+const plainText = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Organisateurs dont le nom contient la recherche (2 lettres au moins) : les vérifiés et les plus suivis d'abord. */
+export function searchOrganizers(text: string, max = 8) {
+  const q = plainText(text);
+  if (q.length < 2) return [];
+  return db.organizers.filter((o) => plainText(o.name).includes(q))
+    .sort((a, b) => Number(b.verified) - Number(a.verified) || b.followers - a.followers).slice(0, max);
 }
 
 export function getOrganizer(idOrSlug: string) {
