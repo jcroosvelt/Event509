@@ -26,11 +26,15 @@
 2. « Filmer avec ce téléphone » (aussi dans « Régler le direct »), autoriser la caméra et le micro, puis « Démarrer le direct ».
 L'image part en RTMPS (720p, 2,5 Mbit/s) vers la même régie qu'OBS ; l'application doit rester ouverte à l'écran. Pas encore possible depuis un navigateur.
 
-## Activer la régie intégrée (propriétaire de la plateforme)
-Créer un compte Cloudflare, activer **Stream** (payant : stockage des enregistrements et minutes regardées, voir les tarifs Cloudflare),
-créer un jeton d'API limité à « Stream : Edit », puis ajouter dans Vercel (Production) `CLOUDFLARE_STREAM_ACCOUNT_ID`,
-`CLOUDFLARE_STREAM_API_TOKEN`, `CLOUDFLARE_STREAM_CUSTOMER_CODE` et redéployer. Ces valeurs ne se mettent jamais dans Git ni dans une
-conversation. Non essayé avec un vrai compte : les échanges avec le service sont testés avec une imitation.
+## Activer la régie intégrée (propriétaire de la plateforme) : Mux
+1. Créer un compte sur dashboard.mux.com. L'offre gratuite ne fait pas de direct réel, mais Mux propose des **directs d'essai**
+   gratuits (filigrane, coupés après 5 minutes).
+2. Settings → Access Tokens : nouveau jeton avec **Mux Video** et **System** (lecture et écriture).
+3. Dans Vercel (Production), ajouter `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET` et, pour l'essai, `MUX_TEST_MODE` = `1`, puis redéployer.
+4. Pour de vrais directs : passer à « Pay as you go » chez Mux, supprimer `MUX_TEST_MODE`, redéployer.
+
+Ces valeurs ne se mettent jamais dans Git ni dans une conversation. Non essayé avec un vrai compte : les échanges avec le service sont
+testés avec une imitation.
 
 ## Sécurité et limites
 - L'adresse de la vidéo n'est envoyée qu'aux détenteurs d'un billet en ligne et à l'équipe ; un billet = un écran à la fois.

@@ -2,7 +2,7 @@ import type { EventItem, IssuedTicket } from '../../src/types.js';
 import { all, db, one } from './db.js';
 import { shortName } from './community.js';
 import { cleanText } from './social.js';
-import { createInput, getInput, hasSignal, lastRecording, playbackUrl, regieAvailable, rotateInput } from './regie.js';
+import { createInput, getInput, hasSignal, inputUsable, lastRecording, livePlayback, playbackUrl, regieAvailable, rotateInput } from './regie.js';
 import { notifyUsers } from './push.js';
 import type { Ctx, UserRow } from './routes.js';
 
@@ -92,7 +92,7 @@ export function streamRoutes(h: StreamDeps): [string, string, Handler][] {
     if (!ev.online!.regie) return ev.online!.url;
     if (!s.input_id || !regieAvailable()) return undefined;
     try {
-      const uid = status === 'ended' && s.replay ? await lastRecording(s.input_id) : s.input_id;
+      const uid = status === 'ended' && s.replay ? await lastRecording(s.input_id) : await livePlayback(s.input_id);
       return uid ? await playbackUrl(uid) : undefined;
     } catch (e) {
       console.error('[direct] régie', e);
@@ -287,6 +287,11 @@ export function streamRoutes(h: StreamDeps): [string, string, Handler][] {
     await rateLimit(`live-ingest:${u.id}`, 600, 60);
     try {
       let id = (await streamRow(ev.id)).input_id;
+      // Entrée d'essai terminée ou effacée chez le service : on en prépare une neuve
+      if (id && !(await inputUsable(id))) {
+        await db().query(`update event_streams set input_id = null where event_id = $1 and input_id = $2`, [ev.id, id]);
+        id = null;
+      }
       if (!id) {
         const made = await createInput(ev.title.slice(0, 80));
         // Deux membres de l'équipe en même temps : la première entrée enregistrée gagne

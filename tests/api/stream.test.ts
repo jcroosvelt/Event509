@@ -160,22 +160,24 @@ describe.skipIf(!DB)('Direct en ligne', () => {
   it('régie (OBS, encodeur) : clé réservée à l’équipe, jamais enregistrée ; lecture par lien signé à durée limitée', async () => {
     const { generateKeyPairSync, createPublicKey, verify } = await import('node:crypto');
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-    const jwk = Buffer.from(JSON.stringify(privateKey.export({ format: 'jwk' }))).toString('base64');
+    const pem = Buffer.from(privateKey.export({ format: 'pem', type: 'pkcs8' })).toString('base64');
     let key = 'CLE-REGIE-1';
+    let status = 'active';
+    let made = 0;
     const real = globalThis.fetch;
     const calls: string[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-      const path = String(url).replace('https://api.cloudflare.com/client/v4/accounts/acct/stream', '');
+      const path = String(url).replace('https://api.mux.com', '');
       if (path === String(url)) return real(url, init);
       calls.push(`${init.method} ${path}`);
-      if (path.endsWith('/rotate_keys')) key = 'CLE-REGIE-2';
-      const input = { uid: 'input1', rtmps: { url: 'rtmps://live.test:443/live/', streamKey: key }, srt: { url: 'srt://live.test:778', streamId: 'sid', passphrase: 'pp' } };
-      const result = path === '/keys' ? { id: 'kid1', jwk } : path.endsWith('/videos') ? [{ uid: 'rec1', status: { state: 'live-inprogress' } }] : input;
-      return Response.json({ success: true, result });
+      if (path.endsWith('/reset-stream-key')) key = 'CLE-REGIE-2';
+      if (path === '/system/v1/signing-keys') return Response.json({ data: { id: 'kid1', private_key: pem } });
+      if (path === '/video/v1/live-streams') { made++; status = 'active'; }
+      return Response.json({ data: { id: `input${made}`, stream_key: key, srt_passphrase: 'pp', status, test: true, playback_ids: [{ id: `lecture${made}`, policy: 'signed' }] } });
     });
     const off = await call('PUT', '/org/events', event({ title: `Sans régie ${tag}`, online: { platform: 'Régie / OBS', url: '', regie: true } }), org.token);
     expect(off.status).toBe(422);
-    Object.assign(process.env, { CLOUDFLARE_STREAM_ACCOUNT_ID: 'acct', CLOUDFLARE_STREAM_API_TOKEN: 'tok', CLOUDFLARE_STREAM_CUSTOMER_CODE: 'abc123' });
+    Object.assign(process.env, { MUX_TOKEN_ID: 'acct', MUX_TOKEN_SECRET: 'tok', MUX_TEST_MODE: '1' });
     try {
       const r = await call('PUT', '/org/events', event({ title: `Régie ${tag}`, online: { platform: 'Régie / OBS', url: '', regie: true } }), org.token);
       expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -187,7 +189,7 @@ describe.skipIf(!DB)('Direct en ligne', () => {
       const i = await call('GET', `${base}/ingest`, undefined, org.token);
       expect(i.body).toMatchObject({ rtmps: { key: 'CLE-REGIE-1' }, signal: true });
       expect((await call('POST', `${base}/ingest`, {}, org.token)).body.rtmps.key).toBe('CLE-REGIE-2');
-      expect(calls.filter((c) => c === 'POST /live_inputs')).toHaveLength(1);
+      expect(calls.filter((c) => c === 'POST /video/v1/live-streams')).toHaveLength(1);
       const stored = JSON.stringify((await pool.query(`select * from event_streams where event_id = $1`, [r.body.id])).rows);
       expect(stored).toContain('input1');
       expect(stored).not.toContain('CLE-REGIE');
@@ -195,16 +197,20 @@ describe.skipIf(!DB)('Direct en ligne', () => {
       await call('POST', `${base}/control`, { state: 'live' }, org.token);
       const seen = (await call('GET', base, undefined, x.token)).body;
       expect(JSON.stringify(seen)).not.toContain('CLE-REGIE');
-      const m = /^https:\/\/customer-abc123\.cloudflarestream\.com\/([\w.-]+)\/manifest\/video\.m3u8$/.exec(seen.url)!;
+      const m = /^https:\/\/stream\.mux\.com\/lecture1\.m3u8\?token=([\w.-]+)$/.exec(seen.url)!;
       const [h, pl, sig] = m[1]!.split('.') as [string, string, string];
       expect(verify('RSA-SHA256', Buffer.from(`${h}.${pl}`), createPublicKey(privateKey), Buffer.from(sig, 'base64url'))).toBe(true);
       const claims = JSON.parse(Buffer.from(pl, 'base64url').toString());
-      expect(claims.sub).toBe('input1');
+      expect(claims).toMatchObject({ sub: 'lecture1', aud: 'v' });
       expect(claims.exp - Date.now() / 1000).toBeLessThanOrEqual(12 * 3600);
       expect((await call('GET', base, undefined, x.token)).body.url).toBe(seen.url);
+      // L'essai de 5 minutes est terminé : une entrée neuve est préparée
+      status = 'disabled';
+      await call('GET', `${base}/ingest`, undefined, org.token);
+      expect(calls.filter((c) => c === 'POST /video/v1/live-streams')).toHaveLength(2);
     } finally {
       vi.unstubAllGlobals();
-      for (const k of ['ACCOUNT_ID', 'API_TOKEN', 'CUSTOMER_CODE']) delete process.env[`CLOUDFLARE_STREAM_${k}`];
+      for (const k of ['TOKEN_ID', 'TOKEN_SECRET', 'TEST_MODE']) delete process.env[`MUX_${k}`];
       await pool.query(`delete from stream_keys where account = 'acct'`);
     }
   });
