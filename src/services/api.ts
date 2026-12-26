@@ -1367,9 +1367,9 @@ export async function moderateEvent(id: string, status: EventItem['status'], rea
   audit(status === 'published' ? 'Événement approuvé' : status === 'rejected' ? 'Événement refusé' : 'Événement modifié', `${e.title}${reason ? ` — ${reason}` : ''}`);
 }
 
-/** Administration : brancher le direct d'un événement (lien ou régie). */
-export async function setEventOnline(id: string, online: { platform: string; url: string; regie?: boolean }) {
-  if (!DEMO) return void (await http(`/admin/events/${id}/online`, { method: 'POST', body: JSON.stringify(online) }), patchCachedEvent(id, { online }));
+/** Brancher le direct d'un événement (lien ou régie) : page de l'administration, ou de l'organisateur avec son organisation. */
+export async function setEventOnline(id: string, online: { platform: string; url: string; regie?: boolean }, orgId?: string) {
+  if (!DEMO) return void (await http(orgId ? `/org/events/${id}/online${orgQ(orgId)}` : `/admin/events/${id}/online`, { method: 'POST', body: JSON.stringify(online) }), patchCachedEvent(id, { online }));
   await wait(200);
   const e = db.events.find((x) => x.id === id);
   if (e) e.online = online;

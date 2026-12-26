@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { MonitorPlay, Settings2 } from 'lucide-react';
-import { listAllEvents, setEventOnline } from '@/services/api';
+import { listAllEvents, listOrganizerEvents, setEventOnline } from '@/services/api';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
+import { orgOf } from '@/lib/permissions';
 import { dateShort } from '@/lib/format';
 import { livePath } from '@/lib/video';
 import { Badge, Button, Card, EmptyState, Field, Input, Loading, Modal, PageHeader, Select } from '@/components/ui';
@@ -10,11 +11,12 @@ import type { EventItem } from '@/types';
 
 const PLATFORMS = ['Zoom', 'YouTube Live', 'Facebook Live', 'Google Meet', 'Vimeo', 'Twitch', 'Autre'];
 
-/** Directs en ligne : brancher le lien d'un événement et ouvrir sa régie. */
-export default function AdminStreams() {
-  const { t, lang, toast } = useApp();
+/** Directs en ligne : brancher le lien d'un événement et ouvrir sa régie. Organisateur : ses événements ; administration : tous. */
+export default function AdminStreams({ org = false }: { org?: boolean }) {
+  const { t, lang, toast, user } = useApp();
+  const orgId = org ? orgOf(user) : undefined;
   useTitle(t('Directs en ligne'));
-  const q = useAsync(() => listAllEvents(), []);
+  const q = useAsync(() => (org ? listOrganizerEvents(orgId) : listAllEvents()), [org, orgId]);
   const [edit, setEdit] = useState<EventItem | null>(null);
   const [platform, setPlatform] = useState('Zoom');
   const [url, setUrl] = useState('');
@@ -27,7 +29,7 @@ export default function AdminStreams() {
     if (!edit) return;
     setBusy(true);
     try {
-      await setEventOnline(edit.id, { platform, url: url.trim() });
+      await setEventOnline(edit.id, { platform, url: url.trim() }, orgId);
       toast(t('Direct enregistré'));
       setEdit(null);
       q.reload();

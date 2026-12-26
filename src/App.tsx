@@ -245,6 +245,7 @@ export default function App() {
             <Route path="activite" element={<Activity />} />
             <Route path="support" element={<OrgSupport />} />
             <Route path="boosts" element={<Boosts />} />
+            <Route path="directs" element={<AdminStreams org />} />
             <Route path="api" element={<ApiPage />} />
             <Route path="finances" element={<Finances />} />
             <Route path="ambassadeurs" element={<Affiliates />} />

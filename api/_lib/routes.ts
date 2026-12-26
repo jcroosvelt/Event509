@@ -2637,10 +2637,8 @@ const adminEvents: Handler = async (c) => {
   admin(c);
   return docs<EventItem>(`select data from events order by start_at desc`);
 };
-/** Administration : brancher ou changer le direct d'un événement (lien Zoom, YouTube… ou régie OBS). */
-const setEventOnline: Handler = async (c) => {
-  admin(c);
-  const e = await eventById(c.params.id);
+/** Brancher ou changer le direct d'un événement (lien Zoom, YouTube… ou régie) : l'organisateur pour les siens, l'administration pour tous. */
+async function connectLive(c: Ctx, e: EventItem | null | undefined) {
   if (!e) fail(404, 'Événement introuvable');
   const regie = c.body.regie === true && regieAvailable();
   const url = regie ? '' : safeWebUrl(str(c.body.url, 500), { httpsOnly: true });
@@ -2651,6 +2649,15 @@ const setEventOnline: Handler = async (c) => {
   await saveEventRow(next);
   await audit(c, 'Direct configuré', `${next.title} — ${platform}`);
   return next;
+}
+const setEventOnline: Handler = async (c) => {
+  admin(c);
+  return connectLive(c, await eventById(c.params.id));
+};
+const setOrgEventOnline: Handler = async (c) => {
+  const orgId = org(c, 'events');
+  const e = await eventById(c.params.id);
+  return connectLive(c, e && e.organizerId === orgId ? e : null);
 };
 const moderateEvent: Handler = async (c) => {
   admin(c);
@@ -3146,6 +3153,7 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ['POST', '/resale/:id/buy', buyResale],
 
   ['GET', '/org/events', orgEvents],
+  ['POST', '/org/events/:id/online', setOrgEventOnline],
   ['GET', '/org/sales', orgSales],
   ['PUT', '/org/events', saveEvent],
   ['POST', '/org/events/:id/status', setEventStatus],

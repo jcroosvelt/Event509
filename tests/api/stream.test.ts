@@ -218,6 +218,10 @@ describe.skipIf(!DB)('Direct en ligne', () => {
     expect((await call('POST', `/admin/events/${id}/online`, { platform: 'Zoom', url: link }, org.token)).status).toBe(403);
     expect((await call('POST', `/admin/events/${id}/online`, { platform: 'Zoom', url: 'http://zoom.us/j/1' }, boss.token)).status).toBe(422);
     expect((await call('POST', `/admin/events/${id}/online`, { platform: 'Zoom', url: link }, boss.token)).body.online).toMatchObject({ platform: 'Zoom', url: link });
+    // L'organisateur branche le direct de ses propres événements seulement
+    const other = await account('autre', true);
+    expect((await call('POST', `/org/events/${id}/online`, { platform: 'Zoom', url: link }, other.token)).status).toBe(404);
+    expect((await call('POST', `/org/events/${id}/online`, { platform: 'Zoom', url: link }, org.token)).status).toBe(200);
     const fan = await account('fan');
     await buy(fan.token, fan.email, id, 'ligne');
     await call('POST', `/events/${id}/stream/control`, { state: 'live' }, boss.token);

@@ -41,6 +41,7 @@ export const organizerSections = (t: Translate): MenuSection[] => [
                     { to: `${O}/marketing`, label: t('Campagnes'), icon: Megaphone, perm: 'marketing' },
                     { to: `${O}/ambassadeurs`, label: t('Ambassadeurs'), icon: Share2, perm: 'marketing' },
                     { to: `${O}/boosts`, label: t('Boost'), icon: Rocket, perm: 'events' },
+                    { to: `${O}/directs`, label: t('Directs en ligne'), icon: MonitorPlay, perm: 'events' },
                     { to: `${O}/api`, label: t('API et intégrations'), icon: Code2, perm: 'settings' },
                     { to: `${O}/avis`, label: t('Avis'), icon: Star, perm: 'marketing' },
                     { to: `${O}/analyses`, label: t('Statistiques avancées'), icon: TrendingUp, perm: 'dashboard' },
