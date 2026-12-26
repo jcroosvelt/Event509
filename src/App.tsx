@@ -75,6 +75,7 @@ const Unsubscribe = lazy(() => import('@/pages/public/Unsubscribe'));
 const Finances = lazy(() => import('@/pages/organizer/Finances'));
 const Boosts = lazy(() => import('@/pages/organizer/Boosts'));
 const AdminBoosts = lazy(() => import('@/pages/admin/AdminBoosts'));
+const AdminStreams = lazy(() => import('@/pages/admin/AdminStreams'));
 const ApiPage = lazy(() => import('@/pages/organizer/Api'));
 const Widget = lazy(() => import('@/pages/public/Widget'));
 const Analytics = lazy(() => import('@/pages/organizer/Analytics'));
@@ -281,6 +282,7 @@ export default function App() {
             <Route path="programme-verifie" element={<PremiumSettings />} />
             <Route path="support" element={<AdminSupport />} />
             <Route path="boosts" element={<AdminBoosts />} />
+            <Route path="directs" element={<AdminStreams />} />
             <Route path="litiges" element={<Disputes />} />
             <Route path="commissions" element={<Commissions />} />
             <Route path="contenu" element={<AdminContent />} />

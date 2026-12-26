@@ -2637,6 +2637,21 @@ const adminEvents: Handler = async (c) => {
   admin(c);
   return docs<EventItem>(`select data from events order by start_at desc`);
 };
+/** Administration : brancher ou changer le direct d'un événement (lien Zoom, YouTube… ou régie OBS). */
+const setEventOnline: Handler = async (c) => {
+  admin(c);
+  const e = await eventById(c.params.id);
+  if (!e) fail(404, 'Événement introuvable');
+  const regie = c.body.regie === true && regieAvailable();
+  const url = regie ? '' : safeWebUrl(str(c.body.url, 500), { httpsOnly: true });
+  if (!regie && !url) fail(422, 'Adresse de l’événement en ligne invalide (https://…)');
+  if (e!.venue && e!.tickets.every((t) => t.access === 'venue')) fail(422, 'Ajoutez au moins un billet qui donne accès au direct en ligne');
+  const platform = str(c.body.platform, 40) || 'Zoom';
+  const next: EventItem = { ...e!, online: { platform, url: url!, ...(regie ? { regie: true } : {}) }, categories: e!.categories.includes('online') ? e!.categories : [...e!.categories, 'online'] };
+  await saveEventRow(next);
+  await audit(c, 'Direct configuré', `${next.title} — ${platform}`);
+  return next;
+};
 const moderateEvent: Handler = async (c) => {
   admin(c);
   const e = await eventById(c.params.id);
@@ -3199,6 +3214,7 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ['POST', '/admin/users/:id/organizer', adminNameOrganizer],
   ['GET', '/admin/events', adminEvents],
   ['POST', '/admin/events/:id/moderate', moderateEvent],
+  ['POST', '/admin/events/:id/online', setEventOnline],
   ['GET', '/admin/reports', listReports],
   ['POST', '/admin/reports/:id', setReportStatus],
   ['GET', '/admin/disputes', listDisputes],

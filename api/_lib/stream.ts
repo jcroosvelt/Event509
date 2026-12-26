@@ -43,6 +43,18 @@ export const doorTypes = (ev: EventItem) => ev.tickets.filter((t) => !ev.venue |
 export const NOT_ONLINE_ONLY_SQL = `not (jsonb_typeof(e.data->'venue') = 'object' and exists (
   select 1 from jsonb_array_elements(e.data->'tickets') tt where tt->>'id' = t.data->>'ticketTypeId' and tt->>'access' = 'online'))`;
 
+/** Application Android EVENT509 : ses appels viennent de Dart, ses pages web intégrées s'annoncent « EVENT509App ». */
+export const fromApp = (userAgent?: string) => /^Dart\/|EVENT509App/.test(userAgent ?? '');
+/** Un direct Zoom se regarde seulement dans l'application (la page web de Zoom laisserait copier la réunion). */
+export function isZoom(url: string) {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return ['zoom.us', 'zoom.com'].some((d) => h === d || h.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+
 export const isTeam = (u: UserRow | null, ev: EventItem) => !!u && (u.role === 'admin' || (!!u.organizer_id && u.organizer_id === ev.organizerId));
 
 /** Billets de la personne qui donnent accès au direct (titulaire, ou acheteur dont le billet n'a pas été transféré). */
@@ -110,13 +122,15 @@ export function streamRoutes(h: StreamDeps): [string, string, Handler][] {
     const team = isTeam(c.user, ev);
     const canWatch = team || (!!c.user && (await onlineTickets(c.user, ev)).length > 0);
     const open = isOpen(ev, s, status);
-    const url = canWatch && (open || team) ? await videoUrl(ev, s, status) : undefined;
+    const appOnly = !team && !ev.online!.regie && isZoom(ev.online!.url) && !fromApp(c.userAgent);
+    const url = canWatch && (open || team) && !appOnly ? await videoUrl(ev, s, status) : undefined;
     return {
       status, open, startsIn: localMs(ev.start) - nowLocal(), viewers: await viewers(ev.id), canWatch, replay: s.replay,
       // Les billets en vente qui donnent accès au direct (bouton « Acheter un billet en ligne »)
       onlineTicketIds: ev.tickets.filter((t) => givesOnline(ev, t.id)).map((t) => t.id),
       ...(canWatch ? { chatOn: s.chat_on, slow: s.slow_seconds, pinned: s.pinned, reactions: s.reactions, team, manage: !!c.user && canManage(c.user, ev), platform: ev.online!.platform } : {}),
       ...(url ? { url } : {}),
+      ...(appOnly ? { appOnly } : {}),
       ...(team ? { peak: s.peak, state: s.state, regie: !!ev.online!.regie } : {}),
     };
   };

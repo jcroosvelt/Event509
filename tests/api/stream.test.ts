@@ -13,8 +13,8 @@ describe.skipIf(!DB)('Direct en ligne', () => {
   let ipN = 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type Out = { status: number; body: any };
-  const call = async (method: string, path: string, body?: unknown, token?: string, query: Record<string, string> = {}): Promise<Out> =>
-    (await handle({ method, path, query, body, authorization: token ? `Bearer ${token}` : undefined, ip: `10.9.${Math.floor(ipN / 250) % 250}.${(ipN++ % 250) + 1}` })) as Out;
+  const call = async (method: string, path: string, body?: unknown, token?: string, query: Record<string, string> = {}, userAgent?: string): Promise<Out> =>
+    (await handle({ method, path, query, body, userAgent, authorization: token ? `Bearer ${token}` : undefined, ip: `10.9.${Math.floor(ipN / 250) % 250}.${(ipN++ % 250) + 1}` })) as Out;
   async function account(n: string, orgToo = false) {
     const id = `u_${tag}${n}`;
     const email = `${id}@stream.test`;
@@ -207,5 +207,38 @@ describe.skipIf(!DB)('Direct en ligne', () => {
       for (const k of ['ACCOUNT_ID', 'API_TOKEN', 'CUSTOMER_CODE']) delete process.env[`CLOUDFLARE_STREAM_${k}`];
       await pool.query(`delete from stream_keys where account = 'acct'`);
     }
+  });
+
+  it('Zoom : l’adresse n’est donnée qu’à l’application ; l’administration peut brancher le direct', async () => {
+    const boss = await account('boss');
+    await pool.query(`update users set role = 'admin' where id = $1`, [boss.id]);
+    const made = await call('PUT', '/org/events', event({ title: `Zoom ${tag}`, online: null }), org.token);
+    const id = made.body.id as string;
+    const link = 'https://us02web.zoom.us/j/123456789?pwd=abc';
+    expect((await call('POST', `/admin/events/${id}/online`, { platform: 'Zoom', url: link }, org.token)).status).toBe(403);
+    expect((await call('POST', `/admin/events/${id}/online`, { platform: 'Zoom', url: 'http://zoom.us/j/1' }, boss.token)).status).toBe(422);
+    expect((await call('POST', `/admin/events/${id}/online`, { platform: 'Zoom', url: link }, boss.token)).body.online).toMatchObject({ platform: 'Zoom', url: link });
+    const fan = await account('fan');
+    await buy(fan.token, fan.email, id, 'ligne');
+    await call('POST', `/events/${id}/stream/control`, { state: 'live' }, boss.token);
+    const web = (await call('GET', `/events/${id}/stream`, undefined, fan.token, {}, 'Mozilla/5.0 Chrome')).body;
+    expect(web).toMatchObject({ canWatch: true, appOnly: true });
+    expect(JSON.stringify(web)).not.toContain('123456789');
+    expect((await call('GET', `/events/${id}/stream`, undefined, fan.token, {}, 'Dart/3.9 (dart:io)')).body.url).toBe(link);
+    // L'équipe (administration) garde le lien sur le site
+    expect((await call('GET', `/events/${id}/stream`, undefined, boss.token)).body.url).toBe(link);
+  });
+});
+
+describe.skipIf(!DB)('Direct Zoom et configuration par l’administration', () => {
+  it('reconnaît Zoom et l’application', async () => {
+    const { isZoom, fromApp } = await import('../../api/_lib/stream.js');
+    expect(isZoom('https://us02web.zoom.us/j/123456789?pwd=x')).toBe(true);
+    expect(isZoom('https://zoom.us.exemple.com/j/1')).toBe(false);
+    expect(isZoom('https://youtu.be/abcdefghijk')).toBe(false);
+    expect(fromApp('Dart/3.9 (dart:io)')).toBe(true);
+    expect(fromApp('Mozilla/5.0 (Linux; Android 14) EVENT509App')).toBe(true);
+    expect(fromApp('Mozilla/5.0 (Linux; Android 14) Chrome/130')).toBe(false);
+    expect(fromApp(undefined)).toBe(false);
   });
 });

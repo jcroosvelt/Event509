@@ -84,7 +84,7 @@ export default function Live() {
   const merge = (list: LiveMessage[]) => list.length && setMessages((m) => [...new Map([...m, ...list].map((x) => [x.id, x])).values()].sort((a, b) => a.id - b.id).slice(-200));
 
   // Battement : présence, nouveaux messages, spectateurs ; le serveur indique quand revenir
-  const canWatch = !!st?.canWatch;
+  const canWatch = !!st?.canWatch && !st.appOnly;
   useEffect(() => {
     if (!id || !canWatch || elsewhere) return;
     let stop = false;
@@ -160,6 +160,13 @@ export default function Live() {
         <div className="shrink-0">
           {error ? (
             <Stage ev={ev}><p className="font-semibold">{t(error)}</p><Button onClick={() => void load()}>{t('Réessayer')}</Button></Stage>
+          ) : st?.appOnly && st.canWatch ? (
+            <Stage ev={ev}>
+              <MonitorPlay className="mx-auto h-10 w-10" aria-hidden />
+              <h2 className="text-xl font-extrabold">{t('Ce direct Zoom se regarde dans l’application EVENT509')}</h2>
+              <p className="text-sm text-white/80">{t('Installez l’application, connectez-vous avec le même compte, puis ouvrez cet événement.')}</p>
+              <a href="/telecharger" className={cx(btn, 'bg-brand-grad')}>{t('Télécharger l’application')}</a>
+            </Stage>
           ) : !canWatch ? (
             <Stage ev={ev}>
               <Ticket className="mx-auto h-10 w-10" aria-hidden />

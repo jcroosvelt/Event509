@@ -1367,6 +1367,14 @@ export async function moderateEvent(id: string, status: EventItem['status'], rea
   audit(status === 'published' ? 'Événement approuvé' : status === 'rejected' ? 'Événement refusé' : 'Événement modifié', `${e.title}${reason ? ` — ${reason}` : ''}`);
 }
 
+/** Administration : brancher le direct d'un événement (lien ou régie). */
+export async function setEventOnline(id: string, online: { platform: string; url: string; regie?: boolean }) {
+  if (!DEMO) return void (await http(`/admin/events/${id}/online`, { method: 'POST', body: JSON.stringify(online) }), patchCachedEvent(id, { online }));
+  await wait(200);
+  const e = db.events.find((x) => x.id === id);
+  if (e) e.online = online;
+}
+
 export async function listReports() {
   if (!DEMO) return http<Report[]>('/admin/reports');
   await wait(); return clone(db.reports);

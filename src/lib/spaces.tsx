@@ -1,6 +1,5 @@
 import {
-  BadgeCheck, BadgePercent, ClipboardList, Code2, Headphones, LineChart, Rocket, CreditCard, History, Receipt, Flag, LayoutDashboard, Megaphone, FileText, Gift, Heart, LifeBuoy, Repeat2, Settings, Ticket, Share2, Star, TrendingUp, ShieldCheck, Undo2, UserCog, Users, Wallet,
-} from 'lucide-react';
+  BadgeCheck, BadgePercent, ClipboardList, Code2, Headphones, LineChart, Rocket, CreditCard, History, Receipt, Flag, LayoutDashboard, Megaphone, FileText, Gift, Heart, LifeBuoy, Repeat2, Settings, Ticket, Share2, Star, TrendingUp, ShieldCheck, Undo2, UserCog, Users, Wallet, MonitorPlay } from 'lucide-react';
 import type { NavItem } from '@/layouts/DashboardLayout';
 
 /** Entrées du menu des trois espaces (acheteur, organisateur, administration) : un seul menu pour tout le site, le même sur toutes les pages. */
@@ -65,6 +64,7 @@ export const adminSections = (t: Translate, _pendingBadge?: string): MenuSection
                     { to: `${A}/programme-verifie`, label: t('Programme vérifié'), icon: BadgeCheck, perm: 'admin' },
                     { to: `${A}/support`, label: t('Support'), icon: Headphones, perm: 'admin' },
                     { to: `${A}/boosts`, label: t('Boosts'), icon: Rocket, perm: 'admin' },
+                    { to: `${A}/directs`, label: t('Directs en ligne'), icon: MonitorPlay, perm: 'admin' },
                   ] },
                   { title: t('Finances'), items: [
                     { to: `${A}/transactions`, label: t('Transactions'), icon: Receipt, perm: 'admin' },

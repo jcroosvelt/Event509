@@ -2709,5 +2709,15 @@
   "Raison : {reason}": "Motivo: {reason}",
   "Cherchez les événements par date.": "Busque eventos por fecha.",
   "Aucun événement ce jour-là": "No hay eventos ese día",
-  "Les jours colorés du calendrier ont des événements.": "Los días coloreados del calendario tienen eventos."
+  "Les jours colorés du calendrier ont des événements.": "Los días coloreados del calendario tienen eventos.",
+  "Directs en ligne": "Directos en línea",
+  "Direct enregistré": "Directo guardado",
+  "Branchez le lien d’un événement (Zoom, YouTube Live…), puis ouvrez sa régie pour démarrer le direct.": "Conecte el enlace de un evento (Zoom, YouTube Live…) y abra su control para iniciar el directo.",
+  "Sans direct": "Sin directo",
+  "Configurer le direct": "Configurar el directo",
+  "Ouvrir la régie": "Abrir el control",
+  "Un direct Zoom se regarde seulement dans l’application EVENT509.": "Un directo de Zoom solo se ve en la aplicación EVENT509.",
+  "Ce direct Zoom se regarde dans l’application EVENT509": "Este directo de Zoom se ve en la aplicación EVENT509",
+  "Installez l’application, connectez-vous avec le même compte, puis ouvrez cet événement.": "Instale la aplicación, inicie sesión con la misma cuenta y abra este evento.",
+  "Télécharger l’application": "Descargar la aplicación"
 }

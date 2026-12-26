@@ -5,7 +5,7 @@ export type StreamStatus = 'upcoming' | 'live' | 'ended';
 export interface StreamState {
   status: StreamStatus; open: boolean; startsIn: number; viewers: number; canWatch: boolean; replay: boolean; onlineTicketIds: string[];
   chatOn?: boolean; slow?: number; pinned?: string | null; reactions?: Record<string, number>; team?: boolean; manage?: boolean; platform?: string;
-  url?: string; regie?: boolean; peak?: number; state?: 'live' | 'ended' | null;
+  url?: string; /** Zoom : à regarder dans l'application, l'adresse n'est pas donnée au navigateur. */ appOnly?: boolean; regie?: boolean; peak?: number; state?: 'live' | 'ended' | null;
 }
 export interface LiveMessage { id: number; name: string; avatarUrl?: string; body: string; staff: boolean; at: string; mine: boolean }
 export interface Pulse { status: StreamStatus; open: boolean; viewers: number; chatOn: boolean; slow: number; pinned: string | null; reactions: Record<string, number>; messages: LiveMessage[]; removed: number[]; next: number }

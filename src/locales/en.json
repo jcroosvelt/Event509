@@ -2709,5 +2709,15 @@
   "Raison : {reason}": "Reason: {reason}",
   "Cherchez les événements par date.": "Find events by date.",
   "Aucun événement ce jour-là": "No events on this day",
-  "Les jours colorés du calendrier ont des événements.": "Coloured days in the calendar have events."
+  "Les jours colorés du calendrier ont des événements.": "Coloured days in the calendar have events.",
+  "Directs en ligne": "Live streams",
+  "Direct enregistré": "Live stream saved",
+  "Branchez le lien d’un événement (Zoom, YouTube Live…), puis ouvrez sa régie pour démarrer le direct.": "Connect an event’s link (Zoom, YouTube Live…), then open its control room to start the stream.",
+  "Sans direct": "No stream",
+  "Configurer le direct": "Set up the stream",
+  "Ouvrir la régie": "Open the control room",
+  "Un direct Zoom se regarde seulement dans l’application EVENT509.": "A Zoom stream can only be watched in the EVENT509 app.",
+  "Ce direct Zoom se regarde dans l’application EVENT509": "This Zoom stream is watched in the EVENT509 app",
+  "Installez l’application, connectez-vous avec le même compte, puis ouvrez cet événement.": "Install the app, sign in with the same account, then open this event.",
+  "Télécharger l’application": "Download the app"
 }
