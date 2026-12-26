@@ -284,6 +284,13 @@ export function boostRoutes(h: PremiumDeps): [string, string, Handler][] {
     if (!PLACEMENTS.includes(placement)) fail(422, 'Emplacement invalide');
     await h.rateLimit?.(`ads:${c.ip ?? 'x'}`, 600, 10);
     const viewer = { country: str(c.body.country, 2) || c.geo?.country, city: str(c.body.city, 60) || c.geo?.city, interests: cleanAudience({ interests: c.body.interests }).interests };
+    // L'application n'envoie pas les centres d'intérêt : on prend les catégories des billets du compte connecté
+    if (!viewer.interests.length && c.user) {
+      const bought = await all<{ c: string }>(
+        `select distinct jsonb_array_elements_text(case when jsonb_typeof(e.data->'categories') = 'array' then e.data->'categories' else '[]'::jsonb end) as c
+           from orders o join events e on e.id = o.event_id where o.user_id = $1`, [c.user.id]);
+      viewer.interests = bought.map((x) => x.c);
+    }
     const key = viewerKey(c);
     const day = new Date().toISOString().slice(0, 10);
     const rows = await all<BoostRow & { today: string }>(
