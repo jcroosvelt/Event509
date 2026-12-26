@@ -19,6 +19,17 @@ export function setRates(next: Partial<Record<DisplayCurrency, number>>) {
 export function setUsdToHtg(n: number) {
   setRates({ USD: n });
 }
+// Hors d'Haïti, aucun montant n'est montré en gourdes : tout est converti en dollars (l'encaissement ne change pas)
+let abroad = false;
+export function setViewerAbroad(v: boolean) {
+  abroad = v;
+}
+/** Devises proposées à la personne qui regarde. */
+export const shownCurrencies = (): readonly DisplayCurrency[] => (abroad ? ['USD'] : DISPLAY_CURRENCIES);
+/** Montant en gourdes tel qu'il doit être montré (nombre seul), et son unité. */
+export const shownAmount = (htg: number) => (abroad ? Math.round((htg / RATES.USD) * 100) / 100 : htg);
+export const gourdeUnit = () => (abroad ? 'USD' : 'HTG');
+
 /** Devises sans centimes. */
 export const zeroDecimal = (c: DisplayCurrency) => c === 'HTG';
 
@@ -40,6 +51,10 @@ export function platformMoney(htg: number, billing: 'HTG' | 'USD' | undefined, l
 }
 
 export function moneyRaw(amount: number, currency: DisplayCurrency, lang: Lang = 'fr') {
+  if (abroad && currency === 'HTG') {
+    amount = shownAmount(amount);
+    currency = 'USD';
+  }
   const digits = !zeroDecimal(currency) && Math.round(amount * 100) % 100 !== 0 ? 2 : 0;
   if (currency === 'HTG') return `${new Intl.NumberFormat(locale(lang), { maximumFractionDigits: 0 }).format(amount)} HTG`;
   if (currency === 'USD') return `$${new Intl.NumberFormat(locale(lang), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)}`;

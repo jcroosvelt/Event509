@@ -12,9 +12,9 @@ import { lookupReferral } from '@/services/api';
 import { useApp } from '@/store/app';
 import { useOnline } from '@/lib/hooks';
 import { captureTrackingCode } from '@/lib/tracking';
-import { cx, relative } from '@/lib/format';
+import { cx, relative, shownCurrencies } from '@/lib/format';
 import { languages } from '@/lib/i18n';
-import { DISPLAY_CURRENCIES, type DisplayCurrency, type Lang } from '@/types';
+import { type DisplayCurrency, type Lang } from '@/types';
 import { PoweredBy } from '@/components/PoweredBy';
 import { hasOrganizerAccess } from '@/lib/permissions';
 import { AccountSheet } from '@/components/AccountSheet';
@@ -57,7 +57,7 @@ function Prefs() {
       </select>
       <label className="sr-only" htmlFor="pref-cur">{t('Devise')}</label>
       <select id="pref-cur" value={currency} onChange={(e) => setCurrency(e.target.value as DisplayCurrency)} className="cursor-pointer rounded-full bg-transparent px-2 py-1 text-xs font-bold text-ink outline-none">
-        {DISPLAY_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        {shownCurrencies().map((c) => <option key={c} value={c}>{c}</option>)}
       </select>
       <button type="button" onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? t('Passer en mode clair') : t('Passer en mode sombre')} className="grid h-7 w-7 place-items-center rounded-full text-ink-soft hover:text-ink">
         {dark ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
@@ -306,7 +306,7 @@ export default function PublicLayout() {
           </div>
           <div>
             <h2 className="mb-3 font-bold">{t('Paiements acceptés')}</h2>
-            <p className="text-ink-soft">{t('Cartes bancaires, MonCash, NatCash, PayPal, virement — en HTG ou USD.')}</p>
+            <p className="text-ink-soft">{shownCurrencies().includes('HTG') ? t('Cartes bancaires, MonCash, NatCash, PayPal, virement — en HTG ou USD.') : t('Cartes bancaires, PayPal, virement — en USD.')}</p>
           </div>
         </div>
         <div className="flex justify-center gap-6 border-t border-line py-5 text-xs text-ink-muted">

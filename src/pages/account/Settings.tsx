@@ -7,11 +7,11 @@ import { useTitle } from '@/lib/hooks';
 import { languages } from '@/lib/i18n';
 import { isEmail, isPhone, useForm } from '@/lib/form';
 import { Button, ButtonLink, Card, Field, Input, Modal, PageHeader, Segmented, Select, Toggle } from '@/components/ui';
-import { currencyName } from '@/lib/format';
+import { currencyName, shownCurrencies } from '@/lib/format';
 import { countryName } from '@/data/countries';
 import { PersonalizeModal } from '@/components/PersonalizeModal';
 import { AppLockCard } from '@/components/AppLockCard';
-import { DISPLAY_CURRENCIES, type DisplayCurrency, type Lang } from '@/types';
+import { type DisplayCurrency, type Lang } from '@/types';
 
 const NOTIF_KEY = 'e509.notifPrefs';
 const defaultPrefs = { reminders: true, updates: true, reco: true, marketing: false };
@@ -133,7 +133,7 @@ export default function Settings() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-sm font-semibold">{t('Devise')}</span>
               <Select aria-label={t('Devise')} value={currency} onChange={(e) => setCurrency(e.target.value as DisplayCurrency)} className="!h-10 w-auto min-w-[11rem] !py-0 text-sm font-semibold">
-                {DISPLAY_CURRENCIES.map((c) => <option key={c} value={c}>{c} — {currencyName(c, lang)}</option>)}
+                {shownCurrencies().map((c) => <option key={c} value={c}>{c} — {currencyName(c, lang)}</option>)}
               </Select>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">

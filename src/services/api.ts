@@ -1417,6 +1417,24 @@ export async function setOrganizerVerified(organizerId: string, verified: boolea
   audit(verified ? 'Organisateur vérifié directement' : 'Vérification retirée', o.name);
 }
 
+/** Nomme un compte organisateur vérifié, pour 1 an ou à vie ; son organisation est créée s'il n'en a pas. */
+export async function nameOrganizer(userId: string, duration: 'year' | 'lifetime', orgName: string) {
+  if (!DEMO) return void (await http(`/admin/users/${userId}/organizer`, { method: 'POST', body: JSON.stringify({ duration, orgName }) }));
+  await wait(200);
+  const u = db.users.find((x) => x.id === userId);
+  if (!u) return;
+  const orgId = organizationOfUser(u) ?? `org_${userId}`;
+  let o = db.organizers.find((x) => x.id === orgId);
+  if (!o) {
+    o = { id: orgId, slug: orgId, name: orgName, verified: false, avatar: orgName.slice(0, 2).toUpperCase(), followers: 0, eventsCount: 0, city: u.city, country: 'HT', kind: 'individual' };
+    db.organizers.push(o);
+  }
+  o.verified = true;
+  u.organizerId = orgId;
+  if (u.role === 'participant') u.role = 'organizer';
+  audit(duration === 'lifetime' ? 'Organisateur nommé à vie' : 'Organisateur nommé pour 1 an', o.name);
+}
+
 export async function listDisputes() {
   if (!DEMO) return http<Dispute[]>('/admin/disputes');
   await wait(); return clone(db.disputes);

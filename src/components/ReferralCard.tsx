@@ -1,3 +1,4 @@
+import { moneyRaw } from '@/lib/format';
 import { useEffect, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { Gift, Share2 } from 'lucide-react';
@@ -36,7 +37,7 @@ export function ReferralCatcher() {
 
 /** Parrainage récompensé : un lien à envoyer ; quand l'ami entre à son premier événement, vous gagnez tous les deux 1 événement bonus pour le badge Fidèle. */
 export function ReferralCard() {
-  const { t, toast, user } = useApp();
+  const { t, toast, user, lang } = useApp();
   const [s, setS] = useState<ReferralState | null>(null);
   useEffect(() => { if (communityAvailable && user) getReferral().then(setS).catch(() => {}); }, [user]);
   if (!s) return null;
@@ -52,12 +53,12 @@ export function ReferralCard() {
         <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-ink"><Gift className="h-6 w-6" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="font-extrabold">{t('Parrainez un ami')}</h2>
-          <p className="text-sm text-ink-soft">{t('Envoyez votre lien : il ouvre l’application si votre ami l’a déjà, sinon le site. Quand 3 amis ont payé un billet, vous recevez 1 000 HTG de crédit ; à 10 amis, 5 000 HTG au total. Les événements gratuits ne comptent pas.')}</p>
-          <p className="mt-2 text-sm font-semibold">{t('{a} invité(s), dont {b} ont payé · Crédit disponible : {c} HTG', { a: s.invited, b: s.paid, c: s.credit })}</p>
+          <p className="text-sm text-ink-soft">{t('Envoyez votre lien : il ouvre l’application si votre ami l’a déjà, sinon le site. Quand 3 amis ont payé un billet, vous recevez {a} de crédit ; à 10 amis, {b} au total. Les événements gratuits ne comptent pas.', { a: moneyRaw(1000, 'HTG', lang), b: moneyRaw(5000, 'HTG', lang) })}</p>
+          <p className="mt-2 text-sm font-semibold">{t('{a} invité(s), dont {b} ont payé · Crédit disponible : {c}', { a: s.invited, b: s.paid, c: moneyRaw(s.credit, 'HTG', lang) })}</p>
           <ul className="mt-3 space-y-2">
             {s.tiers.map((x) => (
               <li key={x.n}>
-                <div className="mb-1 flex justify-between text-xs text-ink-soft"><span>{t('{n} amis qui ont payé', { n: x.n })}</span><span className="font-semibold">{x.total.toLocaleString()} HTG {s.paid >= x.n ? '✓' : ''}</span></div>
+                <div className="mb-1 flex justify-between text-xs text-ink-soft"><span>{t('{n} amis qui ont payé', { n: x.n })}</span><span className="font-semibold">{moneyRaw(x.total, 'HTG', lang)} {s.paid >= x.n ? '✓' : ''}</span></div>
                 <ProgressBar value={Math.min(1, s.paid / x.n)} className="h-2" label={t('{c} sur {n} amis', { c: Math.min(s.paid, x.n), n: x.n })} />
               </li>
             ))}

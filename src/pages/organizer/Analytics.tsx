@@ -9,7 +9,7 @@ import { exportExcel } from '@/lib/export';
 import { printReport } from '@/lib/printReport';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
-import { dateShort, moneyRaw, num } from '@/lib/format';
+import { dateShort, moneyRaw, num, shownAmount, gourdeUnit } from '@/lib/format';
 import { Button, Card, EmptyState, Field, Input, Loading, PageHeader, Select, StatCard, Table, Td } from '@/components/ui';
 import type { Lang } from '@/types';
 
@@ -80,7 +80,7 @@ export default function AnalyticsPage() {
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < 4 ? [...p, id] : p));
 
   const eventRows = a.events.map((e) => ({
-    [t('Événement')]: e.title, [t('Date')]: e.start.slice(0, 10), [t('Chiffre d’affaires (HTG)')]: e.revenue, [t('Billets vendus (période)')]: e.ticketsInPeriod, [t('Commandes')]: e.orders,
+    [t('Événement')]: e.title, [t('Date')]: e.start.slice(0, 10), [t('Chiffre d’affaires ({cur})', { cur: gourdeUnit() })]: shownAmount(e.revenue), [t('Billets vendus (période)')]: e.ticketsInPeriod, [t('Commandes')]: e.orders,
     [t('Billets vendus (total)')]: e.sold, [t('Billets restants')]: e.remaining, [t('Vues')]: e.views, [t('Conversion (%)')]: e.conversion,
   }));
   const exportXls = () => exportExcel(eventRows, `statistiques-${a.range.from}-${a.range.to}`, t('Statistiques'));

@@ -146,7 +146,7 @@ export async function recompute(orgId: string, q: Q = db()) {
 }
 
 /** Informe l'organisation (notification et email) d'un changement de statut ou d'abonnement. */
-async function tell(orgId: string, title: string, body: string, url = '/organisateur/verification') {
+export async function tell(orgId: string, title: string, body: string, url = '/organisateur/verification') {
   try {
     const ids = await organizerUserIds(orgId);
     await notifyUsers(ids, { title, body, url, channel: 'sales' });

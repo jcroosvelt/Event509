@@ -5,6 +5,7 @@ import { useAsync, useTitle } from '@/lib/hooks';
 import { ApiError } from '@/lib/errors';
 import { adminDecideRecovery, adminRecoveryRequests, type AdminRecoveryRequest } from '@/services/api';
 import { dateShort } from '@/lib/format';
+import ReauthModal from '@/components/ReauthModal';
 import { Badge, Button, Card, EmptyState, Field, Loading, Modal, PageHeader } from '@/components/ui';
 
 const TONE: Record<string, 'amber' | 'green' | 'red' | 'gray'> = { pending: 'amber', approved: 'green', rejected: 'red', blocked: 'red', cancelled: 'gray', completed: 'gray' };
@@ -13,7 +14,17 @@ const TONE: Record<string, 'amber' | 'green' | 'red' | 'gray'> = { pending: 'amb
 export default function RecoveryRequests() {
   const { t, lang, toast } = useApp();
   useTitle(t('Récupérations de compte'));
-  const { data, loading, reload } = useAsync(() => adminRecoveryRequests(), []);
+  // La liste est sensible : le serveur exige une identité confirmée récemment
+  const [locked, setLocked] = useState(false);
+  const [reauth, setReauth] = useState(false);
+  const { data, loading, reload } = useAsync(() => adminRecoveryRequests().then(
+    (d) => (setLocked(false), d),
+    (e) => {
+      if (!(e instanceof ApiError && e.code === 'reauth_required')) throw e;
+      setLocked(true);
+      return [] as AdminRecoveryRequest[];
+    },
+  ), []);
   const [sel, setSel] = useState<AdminRecoveryRequest | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,7 +41,8 @@ export default function RecoveryRequests() {
       reload();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
-      toast(code === 'reauth_required' ? t('Reconnectez-vous pour confirmer votre identité, puis recommencez.') : e instanceof ApiError ? e.message : t('Une erreur est survenue.'), 'error');
+      if (code === 'reauth_required') setReauth(true);
+      else toast(e instanceof ApiError ? e.message : t('Une erreur est survenue.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -40,7 +52,8 @@ export default function RecoveryRequests() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('Récupérations de compte')} subtitle={t('Chaque approbation ouvre un délai de sécurité de 48 h ; le titulaire est prévenu et peut annuler. Vous ne pouvez pas changer le compte Google d’un utilisateur : c’est lui qui s’authentifie avec le nouveau compte.')} />
-      {!data?.length ? <EmptyState icon={<LifeBuoy className="h-5 w-5" aria-hidden />} title={t('Aucune demande')} body={t('Les demandes d’assistance apparaîtront ici.')} /> : (
+      {reauth && <ReauthModal next="/admin/recuperations" onClose={() => setReauth(false)} onDone={() => { setReauth(false); reload(); }} />}
+      {locked ? <EmptyState icon={<LifeBuoy className="h-5 w-5" aria-hidden />} title={t('Confirmez votre identité pour continuer.')} body={t('Cette page est protégée.')} action={<Button onClick={() => setReauth(true)}>{t('Confirmer mon identité')}</Button>} /> : !data?.length ? <EmptyState icon={<LifeBuoy className="h-5 w-5" aria-hidden />} title={t('Aucune demande')} body={t('Les demandes d’assistance apparaîtront ici.')} /> : (
         <ul className="space-y-3">
           {data.map((r) => (
             <li key={r.id}>

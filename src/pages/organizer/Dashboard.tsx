@@ -5,7 +5,7 @@ import { organizers } from '@/data/mock';
 import { listOrganizerEvents, orgSales, type OrgSales } from '@/services/api';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
-import { compact, dateShort, moneyRaw, num } from '@/lib/format';
+import { compact, dateShort, moneyRaw, num, shownAmount, gourdeUnit } from '@/lib/format';
 import { can, orgOf } from '@/lib/permissions';
 import {
   Avatar, BarChart, ButtonLink, Card, IconBadge, Loading, ProgressBar, ProgressRing, Segmented, Select, SparkBars, SparkLine,
@@ -81,7 +81,7 @@ export default function Dashboard() {
               <h2 className="text-base font-semibold text-ink-soft">{metric === 'tickets' ? t('Billets vendus') : t('Revenus')} · {t('7 jours')}</h2>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-4xl font-extrabold tracking-tight sm:text-5xl">{metric === 'tickets' ? num(weekTotal, lang) : compact(weekTotal, lang)}</span>
-                <span className="text-lg text-ink-muted">{metric === 'tickets' ? t('billets') : 'HTG'}</span>
+                <span className="text-lg text-ink-muted">{metric === 'tickets' ? t('billets') : gourdeUnit()}</span>
               </div>
             </div>
             <div className="flex flex-col items-start gap-2 sm:items-end">
@@ -129,7 +129,7 @@ export default function Dashboard() {
         <Card className="flex flex-col gap-3">
           <div className="flex items-center gap-2"><IconBadge tone="red" size="sm"><Wallet className="h-4 w-4" /></IconBadge><h2 className="text-sm font-semibold">{t('Revenus')}</h2></div>
           <SparkLine values={[3, 4, 3.5, 6, 4.5, 7, 6, 8, 7.5, 9]} stroke="#F43F5E" />
-          <div><span className="text-2xl font-extrabold">{compact(revenue, lang)}</span> <span className="text-sm text-ink-muted">HTG</span></div>
+          <div><span className="text-2xl font-extrabold">{compact(shownAmount(revenue), lang)}</span> <span className="text-sm text-ink-muted">{gourdeUnit()}</span></div>
         </Card>
         <Card className="flex flex-col gap-3">
           <div className="flex items-center gap-2"><IconBadge tone="orange" size="sm"><Users className="h-4 w-4" /></IconBadge><h2 className="text-sm font-semibold">{t('Remplissage')}</h2></div>

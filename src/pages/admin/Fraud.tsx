@@ -3,7 +3,7 @@ import { ShieldAlert } from 'lucide-react';
 import { adminFraud, reviewFraud } from '@/services/community';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
-import { relative } from '@/lib/format';
+import { relative, moneyRaw } from '@/lib/format';
 import { Badge, Button, Card, EmptyState, Loading, PageHeader } from '@/components/ui';
 
 /** Paiements à risque : un risque élevé est refusé automatiquement, un risque moyen passe mais est à vérifier ici. */
@@ -25,7 +25,7 @@ export default function Fraud() {
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{s.name || s.email} <span className="text-xs font-normal text-ink-muted">{s.email}</span></p>
                   <p className="text-sm text-ink-soft">{s.reasons.join(' · ')}</p>
-                  <p className="text-xs text-ink-muted">{s.amountHTG.toLocaleString(lang)} HTG · {relative(s.createdAt, lang)} · {s.blocked ? t('Refusé') : t('Accepté')}</p>
+                  <p className="text-xs text-ink-muted">{moneyRaw(s.amountHTG, 'HTG', lang)} · {relative(s.createdAt, lang)} · {s.blocked ? t('Refusé') : t('Accepté')}</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={async () => { try { await reviewFraud(s.id); setN(n + 1); } catch (e) { toast(e instanceof Error ? e.message : t('Action impossible. Réessayez.'), 'error'); } }}>{t('Marquer comme vérifié')}</Button>
               </Card>

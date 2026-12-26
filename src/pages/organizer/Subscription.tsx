@@ -36,8 +36,8 @@ async function openInvoice(id: string, lang: Lang, t: (s: string) => string) {
 <h1>Event509 — ${esc(t('Facture'))} ${esc(inv.number)}</h1>
 <p class="muted">${esc(t('Date'))} : ${esc(date)}<br>${esc(t('Client'))} : ${esc(inv.organization)}</p>
 <table><tr><th>${esc(t('Description'))}</th><th class="r">${esc(t('Montant'))}</th></tr>
-<tr><td>${esc(t('Abonnement Organisateur vérifié'))} — ${esc(p.plan === 'yearly' ? t('annuel') : t('mensuel'))}</td><td class="r">${esc(String(p.amount))} HTG</td></tr>
-<tr><th>${esc(t('Total'))}</th><th class="r">${esc(String(p.amount))} HTG</th></tr></table>
+<tr><td>${esc(t('Abonnement Organisateur vérifié'))} — ${esc(p.plan === 'yearly' ? t('annuel') : t('mensuel'))}</td><td class="r">${esc(moneyRaw(p.amount, 'HTG', lang))}</td></tr>
+<tr><th>${esc(t('Total'))}</th><th class="r">${esc(moneyRaw(p.amount, 'HTG', lang))}</th></tr></table>
 <p class="muted">${esc(t('Statut'))} : ${esc(t(PAY_STATUS[p.status].l))}</p>
 </body></html>`;
   const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');

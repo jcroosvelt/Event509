@@ -4,7 +4,7 @@ import { BadgeCheck } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { claimLoyaltyGift, communityAvailable, getLoyalty, type Loyalty } from '@/services/community';
 import { events } from '@/data/mock';
-import { convert } from '@/lib/format';
+import { convert, moneyRaw } from '@/lib/format';
 import { dateLong } from '@/lib/format';
 import { Button, Card, Modal } from '@/components/ui';
 
@@ -30,7 +30,7 @@ export function LoyaltyCard() {
             <li>{t('Badge « Fidèle » sur votre profil')}</li>
             <li>{t('Priorité sur les listes d’attente : vous êtes prévenu avant les autres')}</li>
             <li>{t('Rappel 7 jours avant la fin du badge')}</li>
-            <li>{t('Un billet offert par EVENT509 pour l’événement de votre choix (une fois tous les 3 mois, jusqu’à {n} HTG)', { n: l.gift.maxHTG })}</li>
+            <li>{t('Un billet offert par EVENT509 pour l’événement de votre choix (une fois tous les 3 mois, jusqu’à {n})', { n: moneyRaw(l.gift.maxHTG, 'HTG', lang) })}</li>
             <li>{t('Publier des stories pour les événements où vous allez')}</li>
           </ul>
           {(l.gift.available
@@ -39,7 +39,7 @@ export function LoyaltyCard() {
         </div>
       </div>
       <Modal open={pick} onClose={() => setPick(false)} title={t('Choisir mon billet offert')} size="sm">
-        <p className="mb-3 text-sm text-ink-soft">{t('Billets jusqu’à {n} HTG, sans place numérotée. EVENT509 paie la place à l’organisateur.', { n: l.gift.maxHTG })}</p>
+        <p className="mb-3 text-sm text-ink-soft">{t('Billets jusqu’à {n}, sans place numérotée. EVENT509 paie la place à l’organisateur.', { n: moneyRaw(l.gift.maxHTG, 'HTG', lang) })}</p>
         <ul className="max-h-80 space-y-2 overflow-y-auto">
           {events.filter((e) => e.status === 'published' && !e.seated && e.end >= new Date().toISOString().slice(0, 16)).flatMap((e) => e.tickets.filter((x) => x.sold < x.quota && convert(x.price, e.currency, 'HTG') <= l.gift.maxHTG).slice(0, 1).map((x) => ({ e, x }))).slice(0, 30).map(({ e, x }) => (
             <li key={`${e.id}-${x.id}`}>

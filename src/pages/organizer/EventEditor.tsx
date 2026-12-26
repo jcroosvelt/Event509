@@ -9,7 +9,7 @@ import { shrinkImage } from '@/lib/image';
 import { COUNTRIES, KNOWN_CITIES, countryName, countryOfEvent, DEFAULT_COUNTRY } from '@/data/countries';
 import { useApp } from '@/store/app';
 import { useTitle } from '@/lib/hooks';
-import { cx, uid } from '@/lib/format';
+import { cx, uid, shownCurrencies } from '@/lib/format';
 import { orgOf } from '@/lib/permissions';
 import { Badge, Button, Card, Field, Input, Loading, NumberInput, Segmented, Select, Textarea, Toggle } from '@/components/ui';
 import { CategoryIcon, EventCard } from '@/components/events';
@@ -472,7 +472,7 @@ export default function EventEditor() {
               <Card className="grid gap-4 sm:grid-cols-3">
                 <Field label={t('Devise')}>
                   <Select value={ev.currency} onChange={(e) => up({ currency: e.target.value as Currency })}>
-                    <option value="HTG">{t('HTG — Gourde')}</option>
+                    {(shownCurrencies().includes('HTG') || ev.currency === 'HTG') && <option value="HTG">{t('HTG — Gourde')}</option>}
                     <option value="USD">{t('USD — Dollar')}</option>
                   </Select>
                 </Field>

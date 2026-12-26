@@ -34,7 +34,7 @@ import { doorTypes, givesOnline, NOT_ONLINE_ONLY_SQL, streamRoutes } from './str
 import { communityRoutes, notifyWaitlist, sweepWaitlists } from './community.js';
 import { devApiRoutes, fireWebhooks } from './devapi.js';
 import { appReleaseRoutes } from './apprelease.js';
-import { benefitsFor, checkPremiumPayment, checkSalesBadge, patchRequest, premiumMaintenance, premiumRoutes } from './premium.js';
+import { benefitsFor, checkPremiumPayment, checkSalesBadge, grantVerified, patchRequest, premiumMaintenance, premiumRoutes, tell } from './premium.js';
 import { randomBytes } from 'node:crypto';
 import { cityCoords, cleanPosition, distanceKm, plainPlace } from './geo.js';
 import { DEFAULT_REFUND_DAYS, MAX_REFUND_DAYS, PAYOUT_LAST_DAYS, PAYOUT_MIN_SOLD, payoutState, refundDaysOf, refundOpen, type PayoutReason } from '../../src/lib/payouts.js';
@@ -479,18 +479,62 @@ const becomeOrganizer: Handler = async (c) => {
   if (!/^[A-Z]{2}$/.test(country)) fail(422, 'Choisissez le pays de votre organisation.', 'org_country_required');
   await rateLimit(`becomeorg:${u.id}`, 5, 60);
   return tx(async (q) => {
-    const name = orgName;
-    const id = newId('org');
-    let slug = slugify(name);
-    if (await one(`select 1 from organizers where slug = $1`, [slug], q)) slug = `${slug}-${id.slice(-4).toLowerCase()}`;
-    const o: Organizer = { id, slug, name, verified: false, avatar: initials(name), followers: 0, eventsCount: 0, city: (u.data.city as string) ?? '', country, kind: 'individual' };
-    await upsert('organizers', { id, slug, data: o }, q);
-    const mid = newId('m');
-    await upsert('team_members', { id: mid, organizer_id: id, email: u.email, data: { id: mid, name: (u.data.name as string) || u.email, email: u.email, role: 'admin', status: 'active' } satisfies TeamMember }, q);
-    const role = u.role === 'admin' ? 'admin' : 'organizer';
-    await q.query(`update users set role = $2, team_role = 'admin', organizer_id = $3 where id = $1`, [u.id, role, id]);
+    await createOrganization(u, orgName, country, q);
     return toAppUser((await one<UserRow>(`select * from users where id = $1`, [u.id], q))!);
   });
+};
+
+/** Crée l'organisation d'un compte, qui en devient l'administrateur d'équipe. Renvoie son identifiant. */
+async function createOrganization(u: UserRow, name: string, country: string, q: Q): Promise<string> {
+  const id = newId('org');
+  let slug = slugify(name);
+  if (await one(`select 1 from organizers where slug = $1`, [slug], q)) slug = `${slug}-${id.slice(-4).toLowerCase()}`;
+  const o: Organizer = { id, slug, name, verified: false, avatar: initials(name), followers: 0, eventsCount: 0, city: (u.data.city as string) ?? '', country, kind: 'individual' };
+  await upsert('organizers', { id, slug, data: o }, q);
+  const mid = newId('m');
+  await upsert('team_members', { id: mid, organizer_id: id, email: u.email, data: { id: mid, name: (u.data.name as string) || u.email, email: u.email, role: 'admin', status: 'active' } satisfies TeamMember }, q);
+  const role = u.role === 'admin' ? 'admin' : 'organizer';
+  await q.query(`update users set role = $2, team_role = 'admin', organizer_id = $3 where id = $1`, [u.id, role, id]);
+  return id;
+}
+
+/**
+ * L'administration nomme n'importe quel compte « organisateur vérifié », pour 1 an ou à vie, sans demande ni paiement.
+ * L'organisation est créée si le compte n'en a pas.
+ */
+const adminNameOrganizer: Handler = async (c) => {
+  admin(c);
+  if (c.body.duration !== 'year' && c.body.duration !== 'lifetime') fail(422, 'Choisissez la durée : 1 an ou à vie');
+  const lifetime = c.body.duration === 'lifetime';
+  const u = await one<UserRow>(`select * from users where id = $1`, [c.params.id]);
+  if (!u) fail(404, 'Utilisateur introuvable');
+  if (u!.status === 'suspended') fail(409, 'Ce compte est suspendu : réactivez-le d’abord');
+  if (u!.organizer_id && u!.team_role && u!.team_role !== 'admin') fail(409, 'Ce compte est membre de l’équipe d’un autre organisateur : nommez plutôt le propriétaire');
+  const orgName = str(c.body.orgName, 80);
+  if (!u!.organizer_id && orgName.length < 2) fail(422, 'Indiquez le nom de votre organisation.', 'org_name_required');
+  const actor = (c.user?.data.name as string) ?? c.user?.email ?? 'Admin';
+  const { orgId, name } = await tx(async (q) => {
+    let orgId = u!.organizer_id;
+    if (!orgId) orgId = await createOrganization(u!, orgName, String((u!.data as { country?: string }).country ?? '') || 'HT', q);
+    else {
+      if (u!.role === 'participant') await q.query(`update users set role = 'organizer', team_role = 'admin' where id = $1`, [u!.id]);
+      if (!lifetime) {
+        const sub = await one<{ plan: string; status: string }>(`select plan, status from premium_subscriptions where organizer_id = $1`, [orgId], q);
+        if (sub?.plan === 'lifetime' && sub.status === 'active') fail(409, 'Cet organisateur a payé le forfait à vie : il ne peut pas être ramené à 1 an');
+        // Passage de « à vie » à « 1 an » : la durée repart d'aujourd'hui
+        const was = await one<{ l: string | null }>(`select data->>'lifetimeVerified' as l from organizers where id = $1`, [orgId], q);
+        if (was?.l === 'true') {
+          await q.query(`update organizers set data = data - 'lifetimeVerified' where id = $1`, [orgId]);
+          await q.query(`update premium_subscriptions set expires_at = now() where organizer_id = $1`, [orgId]);
+        }
+      }
+    }
+    return { orgId, name: await grantVerified(orgId, actor, '', q, lifetime) };
+  });
+  clearPublicBootstrap();
+  await audit(c, lifetime ? 'Organisateur nommé à vie' : 'Organisateur nommé pour 1 an', `${name} (${u!.email})`);
+  await tell(orgId, 'Organisateur vérifié', lifetime ? 'L’administration vous a nommé organisateur vérifié à vie.' : 'L’administration vous a nommé organisateur vérifié pour 1 an.');
+  return { organizerId: orgId };
 };
 
 const changePassword: Handler = async (c) => {
@@ -3114,6 +3158,7 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ['GET', '/admin/users', listUsers],
   ['GET', '/admin/users/:id', userDetail],
   ['PATCH', '/admin/users/:id', updateUser],
+  ['POST', '/admin/users/:id/organizer', adminNameOrganizer],
   ['GET', '/admin/events', adminEvents],
   ['POST', '/admin/events/:id/moderate', moderateEvent],
   ['GET', '/admin/reports', listReports],

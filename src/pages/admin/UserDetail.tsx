@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Receipt, Wallet } from 'lucide-react';
 import { events } from '@/data/mock';
-import { getUserDetail, setOrganizerVerified, setUserRole, setUserStatus } from '@/services/api';
+import { getUserDetail, nameOrganizer, setOrganizerVerified, setUserRole, setUserStatus } from '@/services/api';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
 import { dateNumeric, moneyRaw, num } from '@/lib/format';
-import { Avatar, Badge, Button, Card, Loading, Modal, PageHeader, Select, StatCard, Table, Td } from '@/components/ui';
+import { Avatar, Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, StatCard, Table, Td } from '@/components/ui';
 import { eventStatus } from '@/pages/organizer/Events';
 import NotFound from '../public/NotFound';
 import { roleLabel } from './Users';
@@ -20,6 +20,10 @@ export default function UserDetail() {
   const { t, lang, toast, user: me } = useApp();
   const { data, loading, reload } = useAsync(() => getUserDetail(id), [id]);
   const [confirm, setConfirm] = useState(false);
+  // Nomination « organisateur vérifié » : durée choisie, et nom d'organisation si le compte n'en a pas
+  const [naming, setNaming] = useState<'year' | 'lifetime' | null>(null);
+  const [orgName, setOrgName] = useState('');
+  const [busy, setBusy] = useState(false);
   useTitle(data?.user.name);
 
   if (loading) return <Loading />;
@@ -41,10 +45,28 @@ export default function UserDetail() {
 
   const toggleVerified = async () => {
     if (!organization) return;
-    const next = !organization.verified;
-    await setOrganizerVerified(organization.id, next);
-    toast(next ? t('{name} est vérifié', { name: organization.name }) : t('Vérification retirée à {name}', { name: organization.name }));
+    await setOrganizerVerified(organization.id, false);
+    toast(t('Vérification retirée à {name}', { name: organization.name }));
     reload();
+  };
+
+  const ask = (duration: 'year' | 'lifetime') => {
+    setOrgName(organization?.name ?? u.name);
+    setNaming(duration);
+  };
+  const confirmNaming = async () => {
+    if (!naming) return;
+    setBusy(true);
+    try {
+      await nameOrganizer(u.id, naming, orgName.trim());
+      toast(t('{name} est vérifié', { name: organization?.name ?? orgName.trim() }));
+      setNaming(null);
+      reload();
+    } catch (e) {
+      toast(t(e instanceof Error ? e.message : 'L’enregistrement a échoué. Réessayez.'), 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -72,15 +94,22 @@ export default function UserDetail() {
         <StatCard label={t('Total dépensé')} value={moneyRaw(Math.round(spent), 'HTG', lang)} icon={<Wallet className="h-[18px] w-[18px]" />} tone="green" />
       </div>
 
+      <Card>
+        <h2 className="mb-1 font-bold">{t('Organisateur vérifié')}</h2>
+        <p className="mb-3 text-sm text-ink-soft">{t('Nommez ce compte organisateur vérifié, sans demande ni paiement.')}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="soft" onClick={() => ask('year')}>{t('Nommer pour 1 an')}</Button>
+          <Button size="sm" variant="soft" onClick={() => ask('lifetime')}>{t('Nommer à vie')}</Button>
+          {organization?.verified && <Button size="sm" variant="outline" onClick={toggleVerified}>{t('Retirer la vérification')}</Button>}
+        </div>
+      </Card>
+
       {organization && (
         <Card>
           <h2 className="mb-1 font-bold">{t('Organisation')}</h2>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink-soft">
+          <p className="mb-4 text-sm text-ink-soft">
             <Link to={`/o/${organization.slug}`} className="font-semibold text-brand-ink">{organization.name}</Link> · {organization.verified ? t('vérifié') : t('non vérifié')} · {t('{n} abonnés', { n: num(organization.followers, lang) })}
           </p>
-          <Button size="sm" variant={organization.verified ? 'outline' : 'soft'} onClick={toggleVerified}>{organization.verified ? t('Retirer la vérification') : t('Vérifier sans demande')}</Button>
-          </div>
           <Table caption={t('Événements de l’organisation')} head={[t('Événement'), t('Date'), t('Statut'), t('Billets vendus')]}>
             {data.events.map((e) => (
               <tr key={e.id}>
@@ -112,6 +141,23 @@ export default function UserDetail() {
           <p className="text-sm text-ink-muted">{t('Aucune commande pour ce compte.')}</p>
         )}
       </Card>
+
+      <Modal
+        open={naming !== null}
+        onClose={() => setNaming(null)}
+        title={naming === 'lifetime' ? t('Nommer {name} organisateur à vie ?', { name: u.name }) : t('Nommer {name} organisateur pour 1 an ?', { name: u.name })}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" className="flex-1" onClick={() => setNaming(null)}>{t('Annuler')}</Button>
+            <Button className="flex-1" onClick={confirmNaming} loading={busy} disabled={!organization && orgName.trim().length < 2}>{t('Confirmer')}</Button>
+          </>
+        }
+      >
+        {organization ? <p className="text-sm text-ink-soft">{organization.name}</p> : (
+          <Field label={t('Nom de l’organisation')}><Input value={orgName} maxLength={80} onChange={(e) => setOrgName(e.target.value)} /></Field>
+        )}
+      </Modal>
 
       <Modal
         open={confirm}

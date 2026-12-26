@@ -353,7 +353,11 @@ test.describe('vérification directe par l’administrateur', () => {
     await page.goto('/admin/utilisateurs/u4');
     const main = page.locator('#contenu');
     await expect(main.getByText(/non vérifié|not verified/)).toBeVisible();
-    await main.getByRole('button', { name: /Vérifier sans demande|Verify without a request/ }).click();
+    await main.getByRole('button', { name: /Nommer pour 1 an|Appoint for 1 year/ }).click();
+    const dialog = page.getByRole('dialog');
+    const orgName = dialog.getByRole('textbox');
+    if (await orgName.isVisible()) await orgName.fill('Organisation Test');
+    await dialog.getByRole('button', { name: /^(Confirmer|Confirm)$/ }).click();
     await expect(main.getByText(/· (vérifié|verified) ·/)).toBeVisible();
     await main.getByRole('button', { name: /Retirer la vérification|Remove verification/ }).click();
     await expect(main.getByText(/non vérifié|not verified/)).toBeVisible();

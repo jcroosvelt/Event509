@@ -3,7 +3,7 @@ import { Copy, MousePointerClick, Plus, Share2, Ticket, Wallet } from 'lucide-re
 import { listAmbassadors, saveAmbassador } from '@/services/api';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
-import { compact, moneyRaw, num, uid } from '@/lib/format';
+import { compact, moneyRaw, num, uid, shownAmount, gourdeUnit } from '@/lib/format';
 import { isEmail, useForm, cleanNumber } from '@/lib/form';
 import { ApiError } from '@/lib/errors';
 import { Avatar, Button, Card, EmptyState, Field, Input, Loading, Modal, PageHeader, StatCard, Table, Td } from '@/components/ui';
@@ -52,7 +52,7 @@ export default function Affiliates() {
         <StatCard label={t('Ambassadeurs')} value={list.length} icon={<Share2 className="h-[18px] w-[18px]" />} />
         <StatCard label={t('Clics')} value={compact(sum('clicks'), lang)} icon={<MousePointerClick className="h-[18px] w-[18px]" />} tone="violet" />
         <StatCard label={t('Billets vendus')} value={num(sum('sales'), lang)} icon={<Ticket className="h-[18px] w-[18px]" />} tone="orange" />
-        <StatCard label={t('Revenus générés')} value={compact(sum('revenue'), lang)} unit="HTG" icon={<Wallet className="h-[18px] w-[18px]" />} tone="green" />
+        <StatCard label={t('Revenus générés')} value={compact(shownAmount(sum('revenue')), lang)} unit={gourdeUnit()} icon={<Wallet className="h-[18px] w-[18px]" />} tone="green" />
       </div>
       {!list.length ? (
         <EmptyState icon={<Share2 className="h-5 w-5" />} title={t('Aucun ambassadeur')} action={<Button onClick={() => setOpen(true)}>{t('Inviter un ambassadeur')}</Button>} />

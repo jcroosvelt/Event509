@@ -7,14 +7,14 @@ import { computeFees } from '@/lib/fees';
 import { ambassadors, organizers } from '@/data/mock';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { rememberGuestOrder, useApp } from '@/store/app';
-import { convert, currencyName, cx, dateLong, money, moneyRaw, time } from '@/lib/format';
+import { convert, currencyName, cx, dateLong, money, moneyRaw, time, shownCurrencies } from '@/lib/format';
 import { isEmail, useForm } from '@/lib/form';
 import { Button, Card, Field, IconBadge, Input, Loading, Segmented, Select, Toggle } from '@/components/ui';
 import { trackingCode } from '@/lib/tracking';
 import { EventCover } from '@/components/events';
 import { SeatMap } from '@/components/SeatMap';
 import { useSessionLabel } from '@/components/TicketCard';
-import { DISPLAY_CURRENCIES, type DisplayCurrency, type PaymentMethod, type PromoCode } from '@/types';
+import { type DisplayCurrency, type PaymentMethod, type PromoCode } from '@/types';
 import { withTierPrices } from '@/lib/pricing';
 
 // La carte bancaire passe toujours en premier (choix par défaut) ; les autres moyens sont secondaires
@@ -52,7 +52,8 @@ export default function Checkout() {
     [params],
   );
 
-  const [currency, setCurrency] = useState<DisplayCurrency>(app.currency);
+  const [picked, setCurrency] = useState<DisplayCurrency>(app.currency);
+  const currency: DisplayCurrency = shownCurrencies().includes(picked) ? picked : 'USD';
   const [seats, setSeats] = useState<Record<string, string[]>>({});
   const [activeLine, setActiveLine] = useState<string>('');
   const [method, setMethod] = useState<PaymentMethod>('card');
@@ -280,11 +281,11 @@ export default function Checkout() {
               <div className="mb-4 flex items-center justify-between gap-3">
                 <span className="text-sm font-semibold">{t('Devise')}</span>
                 <Select aria-label={t('Devise')} value={currency} onChange={(e) => setCurrency(e.target.value as DisplayCurrency)} className="!h-10 w-auto min-w-[9rem] !rounded-full !py-0 text-sm font-semibold">
-                  {DISPLAY_CURRENCIES.map((c) => <option key={c} value={c}>{c} — {currencyName(c, lang)}</option>)}
+                  {shownCurrencies().map((c) => <option key={c} value={c}>{c} — {currencyName(c, lang)}</option>)}
                 </Select>
               </div>
               <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t('Moyen de paiement')}>
-                {methods.map((m) => (
+                {methods.filter((m) => shownCurrencies().includes('HTG') || !['moncash', 'natcash', 'kashpaw'].includes(m.id)).map((m) => (
                   <button
                     key={m.id}
                     type="button"
@@ -377,7 +378,7 @@ export default function Checkout() {
             )}
 
             {credit > 0 && !isFree && (
-              <div className="mb-4"><Toggle checked={useCredit} onChange={setUseCredit} label={t('Utiliser mon crédit de parrainage ({n} HTG)', { n: credit })} /></div>
+              <div className="mb-4"><Toggle checked={useCredit} onChange={setUseCredit} label={t('Utiliser mon crédit de parrainage ({n})', { n: moneyRaw(credit, 'HTG', lang) })} /></div>
             )}
 
             <dl className="space-y-2 text-sm">

@@ -1,3 +1,4 @@
+import { setViewerAbroad } from '@/lib/format';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as db from '@/data/mock';
 import { claimOrder, DEMO, detectPlace, fetchInbox, fetchMe, fetchMyOrders, fetchMyTickets, locateByGps, markInboxRead, probeSession, refreshCatalog, serverLogout, updateProfile, type Session_ } from '@/services/api';
@@ -137,9 +138,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = usePersisted<Lang>('e509.lang', detectLang(navigator.language));
   const [storedCurrency, setCurrency] = usePersisted<DisplayCurrency>('e509.currency', 'HTG');
   // Une valeur inconnue (ancienne version, stockage modifié) retombe sur les gourdes
-  const currency: DisplayCurrency = isDisplayCurrency(storedCurrency) ? storedCurrency : 'HTG';
-  const [theme, setTheme] = usePersisted<Theme>('e509.theme', 'system');
   const [place, setPlaceState] = usePersisted<Place>('e509.place', DEFAULT_PLACE);
+  // Hors d'Haïti (lieu détecté automatiquement) : dollars seulement, rien en gourdes
+  const abroad = !!place.country && place.country !== 'HT';
+  setViewerAbroad(abroad);
+  const currency: DisplayCurrency = abroad ? 'USD' : isDisplayCurrency(storedCurrency) ? storedCurrency : 'HTG';
+  const [theme, setTheme] = usePersisted<Theme>('e509.theme', 'system');
   const [tastes, setTastes] = usePersisted<string[]>('e509.tastes', []);
   const [viewed, setViewed] = usePersisted<string[]>('e509.viewed', []);
   const [user, setUser] = usePersisted<AppUser | null>('e509.user', DEMO ? db.users[0] : null);

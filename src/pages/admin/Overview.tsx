@@ -8,7 +8,7 @@ import { events } from '@/data/mock';
 import { listAudit, platformStats, removeTarget, saveTarget } from '@/services/api';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
-import { compact, cx, dateLong, dateShort, moneyRaw, num, relative, time, uid } from '@/lib/format';
+import { compact, cx, dateLong, dateShort, moneyRaw, num, relative, time, uid, shownAmount, gourdeUnit } from '@/lib/format';
 import { useForm, cleanNumber } from '@/lib/form';
 import { Button, Field, Input, Loading, Modal, Segmented, Select, Textarea } from '@/components/ui';
 import type { Order, PlatformTarget } from '@/types';
@@ -137,7 +137,7 @@ export default function Overview() {
   const balance = period === '6m' ? s.fees : s.feesThisMonth;
   const cur = s.monthly[active];
   const metricLabel: Record<PlatformTarget['metric'], string> = {
-    gmv: t('Volume de ventes (6 mois, HTG)'), tickets: t('Billets vendus (7 jours)'), organizers: t('Organisateurs vérifiés'), users: t('Utilisateurs inscrits'),
+    gmv: t('Volume de ventes (6 mois, {cur})', { cur: gourdeUnit() }), tickets: t('Billets vendus (7 jours)'), organizers: t('Organisateurs vérifiés'), users: t('Utilisateurs inscrits'),
   };
   const formatMetric = (m: PlatformTarget['metric'], v: number) => (m === 'gmv' ? moneyRaw(Math.round(v), 'HTG', lang) : num(v, lang));
 
@@ -259,7 +259,7 @@ export default function Overview() {
                     </div>
                     <div className="text-right">
                       <div className="text-xs font-semibold uppercase text-ink-muted first-letter:uppercase">{monthLabel(cur.month)}</div>
-                      <div className="text-lg font-extrabold">{compact(cur.sales, lang)} <span className="text-sm font-medium text-ink-muted">HTG</span></div>
+                      <div className="text-lg font-extrabold">{compact(shownAmount(cur.sales), lang)} <span className="text-sm font-medium text-ink-muted">{gourdeUnit()}</span></div>
                       <div className="text-xs text-ink-muted">{t('{n} billets', { n: num(cur.tickets, lang) })} · {t('remb. {n}', { n: compact(cur.refunds, lang) })}</div>
                     </div>
                   </div>
@@ -330,7 +330,7 @@ export default function Overview() {
           {/* Indicateurs */}
           <section aria-label={t('Indicateurs')} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {[
-              { l: t('Volume de ventes (6 mois)'), v: compact(s.gmv, lang), u: 'HTG', i: Wallet },
+              { l: t('Volume de ventes (6 mois)'), v: compact(shownAmount(s.gmv), lang), u: gourdeUnit(), i: Wallet },
               { l: t('Billets (7 jours)'), v: num(s.ticketsWeek, lang), i: Ticket },
               { l: t('Utilisateurs'), v: num(s.users, lang), u: t('+{n} ce mois', { n: s.newUsersMonth }), i: Users },
               { l: t('Événements actifs'), v: num(s.activeEvents, lang), i: BadgeCheck },
