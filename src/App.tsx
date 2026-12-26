@@ -17,6 +17,7 @@ import * as db from '@/data/mock';
 // Participants
 const HomePage = lazy(() => import('@/pages/public/Home'));
 const Explore = lazy(() => import('@/pages/public/Explore'));
+const CalendarPage = lazy(() => import('@/pages/public/CalendarPage'));
 const EventDetail = lazy(() => import('@/pages/public/EventDetail'));
 const Live = lazy(() => import('@/pages/public/Live'));
 const Checkout = lazy(() => import('@/pages/public/Checkout'));
@@ -137,6 +138,7 @@ export default function App() {
           <Route element={<PublicLayout />}>
             <Route index element={<HomePage />} />
             <Route path="explorer" element={<Explore />} />
+            <Route path="calendrier" element={<CalendarPage />} />
             <Route path="e/:slug" element={<EventDetail />} />
             <Route path="e/:slug/achat" element={<Checkout />} />
             <Route path="commande/:id" element={<Confirmation />} />

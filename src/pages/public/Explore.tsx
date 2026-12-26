@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, SearchX, SlidersHorizontal } from 'lucide-react';
+import { CalendarDays, Search, SearchX, SlidersHorizontal } from 'lucide-react';
 import { categories } from '@/data/mock';
 import { listEvents, searchOrganizers, type EventFilters } from '@/services/api';
 import { VerifiedBadge } from '@/components/VerifiedBadge';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
 import { COUNTRIES, KNOWN_CITIES, countryName } from '@/data/countries';
+import { Sponsored } from '@/components/Sponsored';
 import { PersonalizeModal } from '@/components/PersonalizeModal';
 import { cx, num } from '@/lib/format';
 import { Avatar, Button, Chip, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton, Toggle } from '@/components/ui';
@@ -106,6 +107,9 @@ export default function Explore() {
           <label htmlFor="explore-q" className="sr-only">{t('Rechercher un événement ou un organisateur')}</label>
           <Input id="explore-q" type="search" icon={<Search className="h-4 w-4" />} value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('Événement, organisateur, lieu, artiste…')} className="rounded-full" />
         </div>
+        <Link to="/calendrier" aria-label={t('Calendrier')} className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-line bg-surface">
+          <CalendarDays className="h-4 w-4" aria-hidden />
+        </Link>
         <Button variant="dark" className="h-12 lg:hidden" onClick={() => setOpen(true)} aria-label={activeCount ? t('Filtres ({n} actifs)', { n: activeCount }) : t('Filtres')}>
           <SlidersHorizontal className="h-4 w-4" aria-hidden /> {activeCount > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-white">{activeCount}</span>}
         </Button>
@@ -167,6 +171,7 @@ export default function Explore() {
             </p>
           )}
           {f.sort === 'popular' && <p className="-mt-2 mb-4 text-xs text-ink-muted">{t('Classement transparent : les événements « Sponsorisés » (boost payant) passent en tête, et ceux des organisateurs vérifiés reçoivent un léger coup de pouce. Les tris par date et par prix ne sont jamais modifiés.')}</p>}
+          {!f.q && <Sponsored placement="explore" className="mb-6" />}
           {loading ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-72" />)}</div>
           ) : count ? (

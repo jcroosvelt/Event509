@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, scryptSync } from 'node:crypto';
-import { transformSync } from 'esbuild';
+import { buildSync } from 'esbuild';
 import pg from 'pg';
 import { ensureAppRole } from './app-role.mjs';
 
@@ -41,9 +41,9 @@ const hash = (pw) => {
 };
 
 async function loadMock() {
-  const ts = readFileSync(join(root, 'src/data/mock.ts'), 'utf8');
-  const { code } = transformSync(ts, { loader: 'ts', format: 'esm' });
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  // Les données de départ importent d'autres fichiers du site (« @/… ») : on les assemble avant de les charger
+  const out = buildSync({ entryPoints: [join(root, 'src/data/demo-data.ts')], bundle: true, write: false, platform: 'node', format: 'esm', alias: { '@': join(root, 'src') } });
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 }
 
 async function upsert(c, table, row) {

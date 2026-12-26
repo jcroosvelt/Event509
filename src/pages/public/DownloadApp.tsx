@@ -28,10 +28,11 @@ export default function DownloadApp() {
       </div>
     );
 
+  if (release === undefined) return <Loading />;
   if (!release)
     return (
       <div className="mx-auto max-w-xl px-4 pt-12 text-center">
-        <Loading />
+        <Smartphone className="mx-auto h-10 w-10 text-ink-muted" aria-hidden />
         <p className="mt-3 text-sm text-ink-soft">{t('L’application Android n’est pas encore disponible au téléchargement.')}</p>
       </div>
     );

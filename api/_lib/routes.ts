@@ -21,7 +21,7 @@ import { multiEventRoutes } from './multi.js';
 import { supportRoutes } from './support.js';
 import { marketingRoutes } from './marketing.js';
 import { financeRoutes } from './finance.js';
-import { boostRoutes, checkBoostPayment } from './boost.js';
+import { boostRoutes, checkBoostPayment, settleBoosts } from './boost.js';
 import { notifyFollowers, socialRoutes } from './social.js';
 import { ogImageResponse, robotsTxt, seoPageResponse, sitemapResponse } from './seo.js';
 import { mediaRoutes, sweepMedia } from './media.js';
@@ -37,7 +37,7 @@ import { appReleaseRoutes } from './apprelease.js';
 import { benefitsFor, checkPremiumPayment, checkSalesBadge, grantVerified, patchRequest, premiumMaintenance, premiumRoutes, tell } from './premium.js';
 import { randomBytes } from 'node:crypto';
 import { cityCoords, cleanPosition, distanceKm, plainPlace } from './geo.js';
-import { DEFAULT_REFUND_DAYS, MAX_REFUND_DAYS, PAYOUT_LAST_DAYS, PAYOUT_MIN_SOLD, payoutState, refundDaysOf, refundOpen, type PayoutReason } from '../../src/lib/payouts.js';
+import { DEFAULT_REFUND_DAYS, MAX_REFUND_DAYS, PAYOUT_LAST_DAYS, PAYOUT_MIN_SOLD, payoutState, postponeRefundOpen, refundDaysOf, refundOpen, type PayoutReason } from '../../src/lib/payouts.js';
 import { claimOnce, holderEmails, holderUserIds, notifyAllDevices, notifyAudience, notifyEmails, notifyHolders, notifyUsers, organizerUserIds, pushConfigured, type PushMessage } from './push.js';
 import { readableBrand } from './color.js';
 import { checkFile, DOC_TYPES, safeName, validCover, type FileKind } from './files.js';
@@ -1101,7 +1101,8 @@ const requestRefund: Handler = async (c) => {
   // Délai de remboursement de l'événement : passé ce délai, plus de demande (sauf événement annulé)
   if (ev && ev.status !== 'cancelled') {
     const days = refundDaysOf(ev, await defaultRefundDays());
-    if (!refundOpen(ev, Date.now(), await defaultRefundDays()))
+    const postponeDays = Number((await siteInfo()).postponeDays) || 7;
+    if (!refundOpen(ev, Date.now(), await defaultRefundDays()) && !postponeRefundOpen(ev, Date.now(), postponeDays))
       fail(409, days === 0 ? 'Cet événement n’accepte pas de remboursement (sauf annulation ou erreur de facturation).' : `La période de remboursement de cet événement est terminée (jusqu’à ${days} jour(s) avant l’événement).`, 'refund_closed');
   }
   const reason = str(c.body.reason, 500);
@@ -1395,6 +1396,7 @@ const saveEvent: Handler = async (c) => {
     offlineCheckin: e.offlineCheckin === true ? true : undefined,
     offlineEpoch: existing?.data.offlineEpoch ?? 1,
     featured: existing?.data.featured ?? false,
+    postponed: existing?.data.postponed,
     // Le boost (payant) n'est jamais modifiable par le formulaire
     boostedUntil: existing?.data.boostedUntil,
     online,
@@ -1440,6 +1442,39 @@ const setEventStatus: Handler = async (c) => {
   await act(c, orgId, 'Statut d’événement modifié', `${e!.title} → ${status}`);
   await notifyEventChange(e!, { ...e!, status });
   return { status };
+};
+
+/**
+ * Report d'un événement : nouvelle date et motif. Tous les détenteurs d'un billet sont prévenus (boîte de notifications et
+ * téléphone) et peuvent demander un remboursement pendant le délai prévu par les conditions (7 jours par défaut).
+ */
+const postponeEvent: Handler = async (c) => {
+  const orgId = org(c, 'events');
+  requireVerified(c.user!);
+  const e = await eventById(c.params.id);
+  if (!e || (e.organizerId !== orgId && c.user!.role !== 'admin')) fail(404, 'Événement introuvable');
+  if (!['published', 'pending'].includes(e!.status)) fail(409, 'Seul un événement publié peut être reporté');
+  const local = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
+  const start = str(c.body.start, 19);
+  const end = str(c.body.end, 19);
+  const reason = str(c.body.reason, 500).trim();
+  if (!local.test(start) || !local.test(end) || Number.isNaN(Date.parse(start)) || Number.isNaN(Date.parse(end))) fail(422, 'Indiquez la nouvelle date de début et de fin');
+  if (end <= start) fail(422, 'La fin doit être après le début');
+  if (start.slice(0, 16) <= new Date().toISOString().slice(0, 16)) fail(422, 'La nouvelle date doit être à venir');
+  if (start.slice(0, 16) === e!.start.slice(0, 16)) fail(422, 'La nouvelle date doit être différente de l’ancienne');
+  if (reason.length < 10) fail(422, 'Expliquez la raison du report (10 caractères au moins)');
+  if (c.user!.role !== 'admin' && (await one(`select 1 from payouts where data->>'eventId' = $1 and status in ('requested','processing','paid') limit 1`, [e!.id])))
+    fail(409, 'Un versement a déjà été demandé ou fait pour cet événement : contactez l’administration pour le reporter.');
+  await rateLimit(`postpone:${e!.id}`, 3, 24 * 60);
+  // Les ventes ouvertes jusqu'à l'événement restent ouvertes jusqu'à la nouvelle date
+  const tickets = e!.tickets.map((t) => (t.salesEnd && t.salesEnd.slice(0, 16) >= e!.start.slice(0, 16) ? { ...t, salesEnd: start } : t));
+  const next: EventItem = { ...e!, start, end, tickets, postponed: { from: e!.start, at: new Date().toISOString(), reason } };
+  await saveEventRow(next);
+  await act(c, orgId, 'Événement reporté', `${e!.title} → ${start.slice(0, 16).replace('T', ' ')}`);
+  const when = `${start.slice(8, 10)}/${start.slice(5, 7)}/${start.slice(0, 4)} à ${start.slice(11, 16)}`;
+  let sent = 0;
+  await safely(async () => { sent = await notifyHolders(e!.id, { title: 'Événement reporté', body: `${e!.title} : nouvelle date le ${when}. Motif : ${reason}`.slice(0, 500), url: eventPath(next), channel: 'tickets' }); });
+  return { event: next, sent, holders: (await holderUserIds(e!.id)).length };
 };
 
 /** Efface les commandes d'un événement avec tout ce qui s'y rattache (billets, reventes, remboursements, litiges). */
@@ -2965,6 +3000,7 @@ const runReminders: Handler = async (c) => {
   await sweepWaitlists().catch(() => 0);
   await sweepMedia().catch(() => 0);
   await sweepStories().catch(() => 0);
+  await settleBoosts().catch(() => 0);
   // Parrainage : paliers de crédit atteints (invités qui ont payé)
   await syncAllReferralCredits().catch(() => 0);
   // Badge « Fidèle » : rappel 7 jours avant la fin (un événement de plus le renouvelle pour 3 mois)
@@ -2991,7 +3027,8 @@ const runReminders: Handler = async (c) => {
     const day = ev.start.slice(0, 10);
     const kind = diffH <= 4 ? 'soon' : day === today && hour >= 8 ? 'day' : day === tomorrow ? 'eve' : null;
     if (!kind) continue;
-    if (!(await claimOnce(`reminder:${kind}:${ev.id}`))) continue;
+    // Après un report, les rappels repartent pour la nouvelle date
+    if (!(await claimOnce(`reminder:${kind}:${ev.id}${ev.postponed ? `:${ev.start}` : ''}`))) continue;
     const time = ev.start.slice(11, 16);
     const body = kind === 'eve' ? `${ev.title} a lieu demain à ${time}` : kind === 'day' ? `${ev.title} a lieu aujourd’hui à ${time}` : `${ev.title} commence bientôt (${time})`;
     sent += await notifyHolders(ev.id, { title: 'Rappel', body, url: eventPath(ev), channel: 'reminders' });
@@ -3009,7 +3046,7 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ...supportRoutes({ fail, str, auth, admin, org, audit }),
   ...marketingRoutes({ fail, str, auth, admin, org, audit, rateLimit }),
   ...financeRoutes({ fail, str, auth, admin, org, audit, balanceOf }),
-  ...boostRoutes({ fail, str, auth, admin, org, audit }),
+  ...boostRoutes({ fail, str, auth, admin, org, audit, rateLimit }),
   ...socialRoutes({ fail, str, auth, org, rateLimit: (k, m, w) => rateLimit(k, m, w), visibleEvent }),
   ...mediaRoutes({ fail, str, auth, rateLimit: (k, m, w) => rateLimit(k, m, w) }),
   ...postRoutes({ fail, str, auth, org, rateLimit: (k, m, w) => rateLimit(k, m, w), visibleEvent }),
@@ -3097,6 +3134,7 @@ export const routes: [method: string, pattern: string, handler: Handler][] = [
   ['GET', '/org/sales', orgSales],
   ['PUT', '/org/events', saveEvent],
   ['POST', '/org/events/:id/status', setEventStatus],
+  ['POST', '/org/events/:id/postpone', postponeEvent],
   ['DELETE', '/org/events/:id', deleteEvent],
   ['GET', '/org/events/:id/stats', eventStats],
   ['GET', '/org/events/:id/live', eventLive],

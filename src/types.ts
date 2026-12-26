@@ -104,6 +104,8 @@ export interface EventItem {
   featured?: boolean;
   /** Fin du boost payant (fixée par le serveur) : tant qu'elle n'est pas passée, l'événement est « Sponsorisé ». */
   boostedUntil?: string;
+  /** Report annoncé par l'organisateur (tenu par le serveur) : ancienne date, motif, moment de l'annonce. */
+  postponed?: { from: string; at: string; reason: string };
   /** Événement privé : absent de toutes les listes publiques, accessible et achetable seulement avec son lien (adresse secrète). */
   private?: boolean;
   /** Envoyé par le formulaire seulement : demande un nouveau lien secret (l'ancien cesse de fonctionner) ; jamais enregistré. */

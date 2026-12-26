@@ -85,7 +85,7 @@ function DateBlock({ iso, className }: { iso: string; className?: string }) {
 }
 
 /** Carte verticale (grilles, carrousels). */
-export function EventCard({ event, className }: { event: EventItem; className?: string }) {
+export function EventCard({ event, className, sponsored }: { event: EventItem; className?: string; sponsored?: boolean }) {
   const price = usePriceLabel(event);
   const { lang, t } = useApp();
   const left = event.tickets.reduce((a, x) => a + x.quota - x.sold, 0);
@@ -105,7 +105,7 @@ export function EventCard({ event, className }: { event: EventItem; className?: 
               <Repeat className="h-3 w-3" aria-hidden /> {t('Récurrent')}
             </Badge>
           )}
-          {isBoosted(event) && <Badge tone="violet" className="!bg-surface/90">{t('Sponsorisé')}</Badge>}
+          {(sponsored || isBoosted(event)) && <Badge tone="violet" className="!bg-surface/90">{t('Sponsorisé')}</Badge>}
           {left === 0 && <Badge tone="red" className="!bg-surface">{t('Complet')}</Badge>}
         </div>
       </EventCover>

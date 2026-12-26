@@ -123,16 +123,30 @@ export interface FinanceData {
 }
 export const getFinance = (from: string, to: string) => http<FinanceData>(`/org/finance?from=${from}&to=${to}`);
 
-// Boost par événement
-export interface BoostConfig { enabled: boolean; packages: { days: number; price: number }[]; maxActive: number }
-export interface BoostPublicConfig extends BoostConfig { slotsLeft: number; onlinePayment: boolean; billingCurrency?: 'HTG' | 'USD'; free?: boolean }
-export interface OrgBoost { id: string; eventId: string; event: string; days: number; amount: number; state: 'pending' | 'active' | 'ended' | 'canceled' | 'failed'; method: 'online' | 'transfer'; createdAt: string; startsAt: string | null; endsAt: string | null; views: number; orders: number; tickets: number }
+// Boost : campagnes façon « Meta Ads »
+export interface BoostConfig { enabled: boolean; cpm: number; minDaily: number; maxDays: number; maxActive: number }
+export interface BoostPublicConfig extends BoostConfig { slotsLeft: number; onlinePayment: boolean; billingCurrency?: 'HTG' | 'USD'; free?: boolean; credit: number }
+export interface Audience { country: string; cities: string[]; interests: string[] }
+export type Placement = 'home' | 'explore' | 'feed';
+export type BoostState = 'pending' | 'active' | 'paused' | 'ended' | 'canceled' | 'failed';
+export interface OrgBoost {
+  id: string; eventId: string; event: string; days: number; amount: number; state: BoostState; method: 'online' | 'transfer'; createdAt: string; startsAt: string | null; endsAt: string | null;
+  campaign: boolean; objective: 'views' | 'sales'; audience: Audience; placements: Placement[]; daily: number; budget: number; spent: number; impressions: number; clicks: number;
+  views: number; orders: number; tickets: number;
+}
+export interface BoostRequest { eventId: string; objective: 'views' | 'sales'; audience: Audience; placements: Placement[]; daily: number; days: number; method: string }
+export interface BoostEstimate { audience: number; impressions: number; reach: number; budget: number }
 export const getBoostConfig = () => http<BoostPublicConfig>('/boost/config');
 export const listBoosts = () => http<OrgBoost[]>('/org/boosts');
-export const createBoost = (eventId: string, days: number, method: string) =>
-  http<{ id: string; paid: boolean; manual?: boolean; payUrl?: string }>('/org/boosts', { method: 'POST', body: JSON.stringify({ eventId, days, method }) });
+export const createBoost = (b: BoostRequest) => http<{ id: string; paid: boolean; manual?: boolean; payUrl?: string; credit: number }>('/org/boosts', { method: 'POST', body: JSON.stringify(b) });
+export const estimateBoost = (b: Pick<BoostRequest, 'audience' | 'daily' | 'days'>) => http<BoostEstimate>('/org/boosts/estimate', { method: 'POST', body: JSON.stringify(b) });
+export const pauseBoost = (id: string, paused: boolean) => http<{ paused: boolean }>(`/org/boosts/${encodeURIComponent(id)}/pause`, { method: 'POST', body: JSON.stringify({ paused }) });
+export const stopBoost = (id: string) => http<{ credit: number }>(`/org/boosts/${encodeURIComponent(id)}/stop`, { method: 'POST' });
+export const serveAds = (placement: Placement, viewer: { country: string; city: string; interests: string[] }) =>
+  http<{ items: { id: string; eventId: string; objective: 'views' | 'sales' }[] }>('/ads/serve', { method: 'POST', body: JSON.stringify({ placement, ...viewer }) }).then((d) => d.items);
+export const clickAd = (id: string) => http<null>(`/ads/${encodeURIComponent(id)}/click`, { method: 'POST' });
 export const checkBoostPayment = (id: string) => http<{ status: 'paid' | 'pending' | 'failed' }>(`/boost/payments/${encodeURIComponent(id)}/check`, { method: 'POST' });
-export interface AdminBoost { id: string; event: string; organization: string; days: number; amount: number; state: OrgBoost['state']; method: 'online' | 'transfer'; createdAt: string; endsAt: string | null }
+export interface AdminBoost { id: string; event: string; organization: string; days: number; amount: number; budget: number; spent: number; impressions: number; clicks: number; state: BoostState; method: 'online' | 'transfer'; createdAt: string; endsAt: string | null }
 export const getAdminBoosts = () => http<{ config: BoostConfig; items: AdminBoost[] }>('/admin/boosts');
 export const saveBoostConfig = (c: BoostConfig) => http<BoostConfig>('/admin/boost/config', { method: 'PUT', body: JSON.stringify(c) });
 export const confirmBoost = (id: string) => http<null>(`/admin/boosts/${encodeURIComponent(id)}/confirm`, { method: 'POST' });

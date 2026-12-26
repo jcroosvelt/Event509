@@ -40,6 +40,12 @@ export function refundDeadlineMs(e: Pick<PayoutEventInput, 'start' | 'refundDays
 /** Le délai de remboursement est-il encore ouvert ? */
 export const refundOpen = (e: Pick<PayoutEventInput, 'start' | 'refundDays'>, now: number, fallback = DEFAULT_REFUND_DAYS) => now < refundDeadlineMs(e, fallback);
 
+/** Report : pendant `postponeDays` jours après l'annonce (et jusqu'au début), un remboursement peut être demandé. */
+export function postponeRefundOpen(e: { start: string; postponed?: { at: string } }, now: number, postponeDays = 7) {
+  if (!e.postponed || !(postponeDays > 0)) return false;
+  return now < Date.parse(e.postponed.at) + postponeDays * DAY && now < startMs(e.start);
+}
+
 /** Part des billets payants vendus (0 à 1). */
 export function paidSoldShare(e: Pick<PayoutEventInput, 'tickets'>) {
   const paid = e.tickets.filter((t) => t.kind === 'paid');

@@ -8,8 +8,9 @@ import { Button, Modal } from '@/components/ui';
 import { intlLocale } from '@/lib/i18n';
 
 /** Dernière version publiée de l'application (null tant qu'elle n'est pas connue, ou si aucun APK n'est publié). */
+/** `undefined` tant que la recherche est en cours, `null` si aucune version n'est publiée. */
 export function useRelease() {
-  const [release, setRelease] = useState<AppRelease | null>(null);
+  const [release, setRelease] = useState<AppRelease | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
     void fetchRelease().then((r) => alive && setRelease(r));

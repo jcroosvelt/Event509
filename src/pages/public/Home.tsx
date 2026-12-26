@@ -8,6 +8,7 @@ import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
 import { dateShort } from '@/lib/format';
 import { isBoosted } from '@/lib/boost';
+import { Sponsored } from '@/components/Sponsored';
 import { countryName, proximityTier } from '@/data/countries';
 import { PersonalizeModal } from '@/components/PersonalizeModal';
 import { Avatar, Card, Chip, IconBadge, ProgressRing, SectionHeader, Skeleton, StatCard } from '@/components/ui';
@@ -67,7 +68,7 @@ export default function Home() {
           <div className="text-sm text-ink-muted">{greeting} !</div>
           <div className="truncate text-lg font-bold text-ink">{user ? user.name : t('Bienvenue sur Event509')}</div>
         </div>
-        <Link to="/explorer?when=week" aria-label={t('Événements de la semaine')} className="grid h-11 w-11 place-items-center rounded-full border border-line bg-surface lg:hidden">
+        <Link to="/calendrier" aria-label={t('Calendrier')} className="grid h-11 w-11 place-items-center rounded-full border border-line bg-surface">
           <CalendarDays className="h-[18px] w-[18px]" aria-hidden />
         </Link>
       </div>
@@ -134,6 +135,8 @@ export default function Home() {
               </Link>
             </div>
           )}
+
+          <Sponsored placement="home" />
 
           <section aria-labelledby="h-near">
             <SectionHeader

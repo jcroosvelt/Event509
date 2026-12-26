@@ -10,7 +10,7 @@ import type {
   Ambassador, AppUser, DisplayCurrency, Lang, Attendee, AuditEntry, Campaign, CategoryId, Currency, Dispute, EventItem, IssuedTicket, Order, Organizer,
   PaymentMethod, Payout, PlatformTarget, PromoCode, RefundRequest, Report, Review, SeatMapConfig, TeamMember, VerificationRequest,
 } from '@/types';
-import { payoutState, refundDaysOf, refundOpen, type PayoutReason } from '@/lib/payouts';
+import { payoutState, refundDaysOf, postponeRefundOpen, refundOpen, type PayoutReason } from '@/lib/payouts';
 import { convert, RATES, setRates, setUsdToHtg, ticketCode, uid, USD_TO_HTG } from '@/lib/format';
 import { defaultSiteInfo, type SiteInfo } from '@/lib/legalDoc';
 import { browserCountry, countryOfEvent, DEFAULT_PLACE, EMPTY_PROFILE, nearestKnownCity, norm, proximityTier, tasteScore, tasteWeights, type Place, type TasteProfile } from '@/data/countries';
@@ -395,6 +395,9 @@ export function searchOrganizers(text: string, max = 8) {
     .sort((a, b) => Number(b.verified) - Number(a.verified) || b.followers - a.followers).slice(0, max);
 }
 
+/** Événement déjà chargé (cartes sponsorisées : le serveur ne renvoie que des identifiants). */
+export const getEventById = (id: string) => db.events.find((e) => e.id === id) ?? null;
+
 export function getOrganizer(idOrSlug: string) {
   // Les anciennes adresses d'une page (changées par l'organisateur) continuent de fonctionner
   return db.organizers.find((o) => o.id === idOrSlug || o.slug === idOrSlug) ?? db.organizers.find((o) => o.oldSlugs?.includes(idOrSlug)) ?? null;
@@ -406,6 +409,20 @@ export async function getOrganizerPage(slug: string) {
   if (!org) return null;
   const evs = db.events.filter((e) => e.organizerId === org.id && e.status === 'published' && !e.private);
   return clone({ org, events: evs });
+}
+
+/** Reporter un événement : nouvelle date et motif ; les acheteurs sont prévenus. */
+export async function postponeEvent(id: string, start: string, end: string, reason: string) {
+  if (!DEMO) {
+    const r = await http<{ event: EventItem; holders: number }>(`/org/events/${encodeURIComponent(id)}/postpone`, { method: 'POST', body: JSON.stringify({ start, end, reason }) });
+    const i = db.events.findIndex((x) => x.id === id);
+    if (i >= 0) db.events[i] = r.event;
+    return r.holders;
+  }
+  await wait(300);
+  const e = db.events.find((x) => x.id === id);
+  if (e) Object.assign(e, { start, end, postponed: { from: e.start, at: new Date().toISOString(), reason } });
+  return 0;
 }
 
 export async function saveOrganizer(id: string, patch: Partial<Organizer>) {
@@ -621,7 +638,7 @@ export async function requestRefund(order: Order, reason: string) {
   await wait(400);
   const ev = db.events.find((e) => e.id === order.eventId);
   // Délai de remboursement de l'événement (sauf événement annulé)
-  if (ev && ev.status !== 'cancelled' && !refundOpen(ev, Date.now(), defaultRefundDays())) {
+  if (ev && ev.status !== 'cancelled' && !refundOpen(ev, Date.now(), defaultRefundDays()) && !postponeRefundOpen(ev, Date.now())) {
     const days = eventRefundDays(ev);
     throw new ApiError(409, days === 0 ? 'Cet événement n’accepte pas de remboursement (sauf annulation ou erreur de facturation).' : `La période de remboursement de cet événement est terminée (jusqu’à ${days} jour(s) avant l’événement).`, undefined, 'refund_closed');
   }

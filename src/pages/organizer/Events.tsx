@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BarChart3, CalendarPlus, Copy, ExternalLink, MoreHorizontal, Pencil, Plus, ScanLine, Star, Trash2, XCircle, LayoutTemplate, Rocket, Lock, CalendarRange } from 'lucide-react';
-import { DEMO, deleteEvent, featureEvent, listOrganizerEvents, saveEvent, setEventStatus } from '@/services/api';
+import { BarChart3, CalendarClock, CalendarPlus, Copy, ExternalLink, MoreHorizontal, Pencil, Plus, ScanLine, Star, Trash2, XCircle, LayoutTemplate, Rocket, Lock, CalendarRange } from 'lucide-react';
+import { DEMO, deleteEvent, featureEvent, listOrganizerEvents, postponeEvent, saveEvent, setEventStatus } from '@/services/api';
 import { useAsync, useTitle } from '@/lib/hooks';
 import { useApp } from '@/store/app';
 import { compact, dateShort, num, time } from '@/lib/format';
 import { orgOf } from '@/lib/permissions';
 import { deleteTemplate, listTemplates, saveTemplate, type EventTemplate } from '@/services/premium';
-import { Badge, Button, ButtonLink, Card, EmptyState, Field, Input, Loading, Modal, PageHeader, ProgressBar, Segmented, type Tone } from '@/components/ui';
+import { Badge, Button, ButtonLink, Card, EmptyState, Field, Input, Loading, Modal, PageHeader, ProgressBar, Segmented, Textarea, type Tone } from '@/components/ui';
 import { organizers } from '@/data/mock';
 import { EventCover } from '@/components/events';
 import type { EventItem } from '@/types';
@@ -21,7 +21,7 @@ export const eventStatus: Record<EventItem['status'], { l: string; tone: Tone }>
   ended: { l: 'Terminé', tone: 'brand' },
 };
 
-function ActionsMenu({ e, onDuplicate, onCancel, onDelete, onFeature, onTemplate }: { e: EventItem; onDuplicate: () => void; onCancel: () => void; onDelete: () => void; onFeature?: () => void; onTemplate?: () => void }) {
+function ActionsMenu({ e, onPostpone, onDuplicate, onCancel, onDelete, onFeature, onTemplate }: { e: EventItem; onPostpone: () => void; onDuplicate: () => void; onCancel: () => void; onDelete: () => void; onFeature?: () => void; onTemplate?: () => void }) {
   const { t } = useApp();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -55,6 +55,7 @@ function ActionsMenu({ e, onDuplicate, onCancel, onDelete, onFeature, onTemplate
           {onTemplate && <button type="button" onClick={() => { setOpen(false); onTemplate(); }} className={item}><LayoutTemplate className="h-4 w-4" aria-hidden /> {t('Enregistrer comme modèle')}</button>}
           {e.status === 'published' && !e.private && !DEMO && <Link to={`/organisateur/boosts?e=${e.id}`} className={item} onClick={() => setOpen(false)}><Rocket className="h-4 w-4" aria-hidden /> {t('Booster l’événement')}</Link>}
           {onFeature && e.status === 'published' && !e.private && <button type="button" onClick={() => { setOpen(false); onFeature(); }} className={item}><Star className="h-4 w-4" aria-hidden /> {e.featured ? t('Retirer de la vedette') : t('Mettre en vedette')}</button>}
+          {(e.status === 'published' || e.status === 'pending') && <button type="button" onClick={() => { setOpen(false); onPostpone(); }} className={item}><CalendarClock className="h-4 w-4" aria-hidden /> {t('Reporter l’événement')}</button>}
           {e.status !== 'cancelled' && <button type="button" onClick={() => { setOpen(false); onCancel(); }} className={`${item} text-red-600 hover:bg-red-50`}><XCircle className="h-4 w-4" aria-hidden /> {t('Annuler l’événement')}</button>}
           <button type="button" onClick={() => { setOpen(false); onDelete(); }} className={`${item} text-red-600 hover:bg-red-50`}><Trash2 className="h-4 w-4" aria-hidden /> {t('Supprimer')}</button>
         </div>
@@ -75,6 +76,24 @@ export default function Events() {
 
   // Avantage « visibilité » : le serveur fixe `priority` sur l'organisateur tant que le badge est actif
   const canFeature = !DEMO && !!organizers.find((o) => o.id === orgOf(user))?.priority;
+  const [move, setMove] = useState<EventItem | null>(null);
+  const [moveStart, setMoveStart] = useState('');
+  const [moveEnd, setMoveEnd] = useState('');
+  const [reason, setReason] = useState('');
+  const openPostpone = (e: EventItem) => { setMove(e); setMoveStart(e.start.slice(0, 16)); setMoveEnd(e.end.slice(0, 16)); setReason(''); };
+  const sendPostpone = async () => {
+    setBusy(true);
+    try {
+      const holders = await postponeEvent(move!.id, moveStart, moveEnd, reason);
+      setMove(null);
+      toast(t('Événement reporté. Acheteurs prévenus : {n}', { n: holders }));
+      reload();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t('Action impossible. Réessayez.'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
   const feature = async (e: EventItem) => {
     try {
       await featureEvent(e.id, !e.featured);
@@ -172,7 +191,7 @@ export default function Events() {
                     <div className="min-w-0 flex-1 py-1">
                       <div className="flex items-start justify-between gap-2">
                         <span className="flex flex-wrap items-center gap-1.5"><Badge tone={st.tone}>{t(st.l)}</Badge>{e.private && <Badge tone="brand"><Lock className="mr-1 inline h-3 w-3" aria-hidden />{t('Privé')}</Badge>}</span>
-                        <ActionsMenu e={e} onDuplicate={() => duplicate(e)} onCancel={() => setCancel(e)} onDelete={() => setRemove(e)} onFeature={canFeature ? () => feature(e) : undefined} onTemplate={canTpl ? () => { setTplFor(e); setTplName(e.title); } : undefined} />
+                        <ActionsMenu e={e} onPostpone={() => openPostpone(e)} onDuplicate={() => duplicate(e)} onCancel={() => setCancel(e)} onDelete={() => setRemove(e)} onFeature={canFeature ? () => feature(e) : undefined} onTemplate={canTpl ? () => { setTplFor(e); setTplName(e.title); } : undefined} />
                       </div>
                       <Link to={`/organisateur/evenements/${e.id}/stats`} className="mt-1 line-clamp-1 font-bold hover:text-brand-ink">{e.title}</Link>
                       <div className="text-xs text-ink-muted">{dateShort(e.start, lang)} · {time(e.start, lang)} · {e.venue?.city ?? t('En ligne')}</div>
@@ -188,6 +207,21 @@ export default function Events() {
           })}
         </ul>
       )}
+
+      <Modal
+        open={!!move}
+        onClose={() => setMove(null)}
+        title={t('Reporter l’événement')}
+        description={t('Choisissez la nouvelle date et expliquez pourquoi. Toutes les personnes qui ont un billet reçoivent une notification ; leurs billets restent valables et un remboursement peut être demandé.')}
+        size="sm"
+        footer={<><Button variant="ghost" className="flex-1" onClick={() => setMove(null)}>{t('Annuler')}</Button><Button className="flex-1" loading={busy} disabled={!moveStart || !moveEnd || reason.trim().length < 10} onClick={sendPostpone}>{t('Reporter et prévenir')}</Button></>}
+      >
+        <div className="space-y-3">
+          <Field label={t('Nouveau début')}><Input type="datetime-local" value={moveStart} onChange={(e) => setMoveStart(e.target.value)} /></Field>
+          <Field label={t('Nouvelle fin')}><Input type="datetime-local" value={moveEnd} onChange={(e) => setMoveEnd(e.target.value)} /></Field>
+          <Field label={t('Raison du report')} hint={t('10 caractères au moins')}><Textarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        </div>
+      </Modal>
 
       <Modal
         open={!!tplFor}
@@ -239,7 +273,7 @@ export default function Events() {
         open={!!cancel}
         onClose={() => setCancel(null)}
         title={t('Annuler l’événement ?')}
-        description={t('Tous les participants de {event} seront remboursés automatiquement et prévenus par email, SMS et WhatsApp. Cette action est définitive.', { event: cancel?.title ?? '' })}
+        description={t('Tous les participants de {event} seront remboursés automatiquement et prévenus par notification. Cette action est définitive.', { event: cancel?.title ?? '' })}
         size="sm"
         footer={
           <>

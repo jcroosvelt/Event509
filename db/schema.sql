@@ -1070,3 +1070,37 @@ create index if not exists stream_messages_hidden on stream_messages(event_id, h
 create index if not exists stream_messages_user on stream_messages(event_id, user_id, id desc);
 alter table content_reports drop constraint if exists content_reports_kind_check;
 alter table content_reports add constraint content_reports_kind_check check (kind in ('comment', 'photo', 'message', 'post', 'pcomment', 'live'));
+
+-- Boosts façon « Meta Ads » : audience, emplacements, budget par jour, affichages et clics réels, crédit pour le reste.
+-- (Les anciens boosts à la formule ont cpm vide : ils vont au bout de leur durée comme avant.)
+alter table event_boosts add column if not exists objective text;
+alter table event_boosts add column if not exists audience jsonb;
+alter table event_boosts add column if not exists placements text[];
+alter table event_boosts add column if not exists daily_budget numeric;
+alter table event_boosts add column if not exists budget numeric;
+alter table event_boosts add column if not exists cpm numeric;
+alter table event_boosts add column if not exists credit_used numeric not null default 0;
+alter table event_boosts add column if not exists impressions integer not null default 0;
+alter table event_boosts add column if not exists clicks integer not null default 0;
+alter table event_boosts add column if not exists spent numeric not null default 0;
+alter table event_boosts add column if not exists paused boolean not null default false;
+alter table event_boosts add column if not exists settled_at timestamptz;
+
+-- Un affichage facturé au plus par personne, par campagne et par jour (empreinte, jamais d'adresse IP en clair)
+create table if not exists boost_views (
+  boost_id text not null references event_boosts(id) on delete cascade,
+  day date not null,
+  viewer text not null,
+  clicked boolean not null default false,
+  primary key (boost_id, day, viewer)
+);
+
+-- Crédit boost d'une organisation (en gourdes) : reste d'une campagne (+) ou utilisation (-)
+create table if not exists boost_credits (
+  id text primary key,
+  organizer_id text not null references organizers(id) on delete cascade,
+  amount numeric not null,
+  boost_id text,
+  created_at timestamptz not null default now()
+);
+create index if not exists boost_credits_org on boost_credits(organizer_id);

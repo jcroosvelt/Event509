@@ -195,6 +195,14 @@ export default function EventDetail() {
             <EventGoing eventId={ev.id} open={ev.status === 'published' && ev.end >= new Date().toISOString().slice(0, 16)} onInvite={() => setShareOpen(true)} />
           </div>
 
+          {ev.postponed && ev.status !== 'cancelled' && (
+            <Card className="border border-amber-400 p-4">
+              <p className="font-bold">{t('Événement reporté')}</p>
+              <p className="mt-1 text-sm text-ink-soft">{t('Ancienne date : {date}. Les billets restent valables.', { date: dateLong(ev.postponed.from, lang) })}</p>
+              <p className="mt-1 whitespace-pre-line text-sm">{t('Raison : {reason}', { reason: ev.postponed.reason })}</p>
+            </Card>
+          )}
+
           {ev.online && ev.status !== 'cancelled' && <LiveCard ev={ev} onBuy={() => document.getElementById('h-tickets')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />}
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -498,7 +506,7 @@ function PracticalInfo({ ev }: { ev: import('@/types').EventItem }) {
 function ReviewsSection({ eventId }: { eventId: string }) {
   const { t, lang } = useApp();
   const [tick, setTick] = useState(0);
-  const { data } = useAsync(() => listReviews(eventId), [eventId, tick]);
+  const { data } = useAsync(() => listReviews(eventId).catch(() => null), [eventId, tick]);
   if (!data) return null;
   if (!data.count) return <section><EventRating eventId={eventId} onRated={() => setTick((n) => n + 1)} /></section>;
   return (

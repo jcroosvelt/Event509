@@ -154,7 +154,7 @@ describe.skipIf(!DB)('Badge vérifié et boost', () => {
     const ev = await call('PUT', '/org/events', event(), admin.token);
     expect(ev.status, JSON.stringify(ev.body)).toBe(200);
     expect((await call('GET', '/org/boosts/config', undefined, admin.token)).body?.free ?? (await call('GET', '/boost/config', undefined, admin.token)).body?.free).toBe(true);
-    const b = await call('POST', '/org/boosts', { eventId: ev.body.id, days: 7, method: 'moncash' }, admin.token);
+    const b = await call('POST', '/org/boosts', { eventId: ev.body.id, days: 7, daily: 200, placements: ['home'], method: 'moncash' }, admin.token);
     expect(b.status, JSON.stringify(b.body)).toBe(200);
     expect(b.body.paid).toBe(true);
     const row = (await pool.query(`select amount, status from event_boosts where id = $1`, [b.body.id])).rows[0];
@@ -164,7 +164,7 @@ describe.skipIf(!DB)('Badge vérifié et boost', () => {
     const o = await account('participant', 'ob', true);
     await pool.query(`update organizers set data = data || '{"verified": true}'::jsonb where id = $1`, [o.orgId]);
     const ev2 = await call('PUT', '/org/events', event(), o.token);
-    const b2 = await call('POST', '/org/boosts', { eventId: ev2.body.id, days: 7, method: 'moncash' }, o.token);
+    const b2 = await call('POST', '/org/boosts', { eventId: ev2.body.id, days: 7, daily: 200, placements: ['home'], method: 'moncash' }, o.token);
     expect(b2.status, JSON.stringify(b2.body)).toBe(200);
     expect(b2.body.paid).toBe(false);
     expect(Number((await pool.query(`select amount from event_boosts where id = $1`, [b2.body.id])).rows[0].amount)).toBeGreaterThan(0);

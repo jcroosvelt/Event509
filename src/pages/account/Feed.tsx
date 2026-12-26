@@ -10,6 +10,7 @@ import { Button, Card, EmptyState, Loading } from '@/components/ui';
 import { EventCard } from '@/components/events';
 import { PostCard, PostComposer } from '@/components/PostCard';
 import { StoriesBar } from '@/components/Stories';
+import { Sponsored } from '@/components/Sponsored';
 
 /** Fil d'actualité : les nouveaux événements et les photos des organisateurs que l'on suit. */
 export default function Feed() {
@@ -41,6 +42,7 @@ export default function Feed() {
       {communityAvailable && <StoriesBar />}
       {user?.organizerId && <PostComposer onDone={load} />}
       {loyal && myEvents.length > 0 && <PostComposer onDone={load} memberEvents={myEvents} />}
+      <Sponsored placement="feed" className="mb-4" />
       {!items.length ? (
         <EmptyState icon={<Newspaper className="h-5 w-5" />} title={t('Rien à voir pour le moment')} body={t('Suivez des organisateurs : leurs nouveaux événements et leurs photos apparaîtront ici.')} action={<Link to="/explorer"><Button>{t('Découvrir des événements')}</Button></Link>} />
       ) : (

@@ -675,3 +675,13 @@ test('profil d’organisateur : onglets, à propos, et recherche par nom dans Ex
   await tabs.getByRole('button', { name: 'À propos' }).click();
   await expect(page.getByRole('heading', { name: 'À propos' })).toBeVisible();
 });
+
+test('calendrier : un jour avec événements les liste', async ({ page }) => {
+  await page.goto('/calendrier');
+  await expect(page.getByRole('heading', { name: 'Calendrier', level: 1 })).toBeVisible();
+  // Jusqu'à trouver un mois qui a des événements (données de démonstration datées)
+  const marked = page.locator('button[data-day][aria-label*="événement"]');
+  for (let i = 0; i < 6 && (await marked.count()) === 0; i++) await page.getByRole('button', { name: 'Mois suivant' }).click();
+  await marked.first().click();
+  await expect(page.locator('a[href^="/e/"]').first()).toBeVisible();
+});
