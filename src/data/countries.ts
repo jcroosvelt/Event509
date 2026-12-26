@@ -35,10 +35,8 @@ export const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g
 export interface Place {
   country: string;
   city: string;
-  /** Choisie par l'utilisateur : elle n'est plus remplacée par la détection automatique. */
-  manual: boolean;
 }
-export const DEFAULT_PLACE: Place = { country: DEFAULT_COUNTRY, city: '', manual: false };
+export const DEFAULT_PLACE: Place = { country: DEFAULT_COUNTRY, city: '' };
 
 /** Pays d'un événement ; null pour un événement uniquement en ligne. */
 export function countryOfEvent(e: Pick<EventItem, 'venue'>): string | null {

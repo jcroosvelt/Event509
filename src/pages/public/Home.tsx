@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Crosshair, Heart, MapPin, Search, Sparkles, Ticket, Zap } from 'lucide-react';
+import { ArrowRight, CalendarDays, Heart, MapPin, Search, Sparkles, Ticket, Zap } from 'lucide-react';
 import { categories, organizers } from '@/data/mock';
 import { VerifiedBadge } from '@/components/VerifiedBadge';
 import { listEvents } from '@/services/api';
@@ -139,7 +139,7 @@ export default function Home() {
             <SectionHeader
               id="h-near"
               title={place.city ? t('Près de chez vous : {place}', { place: place.city }) : t('Près de chez vous : {place}', { place: countryName(place.country, lang) })}
-              action={<button type="button" onClick={() => setPersonalize(true)} className="flex items-center gap-1 text-sm font-semibold text-brand-ink"><Crosshair className="h-4 w-4" aria-hidden /> {t('Personnaliser')}</button>}
+              action={<button type="button" onClick={() => setPersonalize(true)} className="flex items-center gap-1 text-sm font-semibold text-brand-ink"><Heart className="h-4 w-4" aria-hidden /> {t('Mes centres d’intérêt')}</button>}
             />
             {nearby.length ? (
               <div className="no-scrollbar -mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0 lg:grid-cols-4">
@@ -147,7 +147,7 @@ export default function Home() {
               </div>
             ) : (
               <Card className="text-sm text-ink-soft">
-                {t('Aucun événement à venir près de chez vous pour le moment. Changez votre position ou explorez tout le catalogue.')}
+                {t('Aucun événement à venir près de chez vous pour le moment. Explorez tout le catalogue.')}
               </Card>
             )}
           </section>

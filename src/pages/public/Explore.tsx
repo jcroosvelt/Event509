@@ -142,7 +142,7 @@ export default function Explore() {
           {f.sort === 'near' && (
             <p className="-mt-2 mb-4 text-xs text-ink-muted">
               {t('Classés selon votre position ({place}), puis vos goûts, puis la date.', { place: place.city ? `${place.city}, ${countryName(place.country, lang)}` : countryName(place.country, lang) })}{' '}
-              <button type="button" onClick={() => setPersonalize(true)} className="font-semibold text-brand-ink underline">{t('Personnaliser')}</button>
+              <button type="button" onClick={() => setPersonalize(true)} className="font-semibold text-brand-ink underline">{t('Mes centres d’intérêt')}</button>
             </p>
           )}
           {f.sort === 'popular' && <p className="-mt-2 mb-4 text-xs text-ink-muted">{t('Classement transparent : les événements « Sponsorisés » (boost payant) passent en tête, et ceux des organisateurs vérifiés reçoivent un léger coup de pouce. Les tris par date et par prix ne sont jamais modifiés.')}</p>}

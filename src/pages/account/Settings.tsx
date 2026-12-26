@@ -117,10 +117,10 @@ export default function Settings() {
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="font-bold">{t('Position et centres d’intérêt')}</h2>
-              <p className="mt-1 text-sm text-ink-soft">{place.city ? `${place.city}, ` : ''}{countryName(place.country, lang)}{tastes.length ? ` · ${t('{n} centre(s) d’intérêt', { n: tastes.length })}` : ''}</p>
+              <h2 className="font-bold">{t('Centres d’intérêt')}</h2>
+              <p className="mt-1 text-sm text-ink-soft">{t('Position détectée automatiquement')} : {place.city ? `${place.city}, ` : ''}{countryName(place.country, lang)}{tastes.length ? ` · ${t('{n} centre(s) d’intérêt', { n: tastes.length })}` : ''}</p>
             </div>
-            <Button variant="outline" onClick={() => setPersonalize(true)}>{t('Personnaliser')}</Button>
+            <Button variant="outline" onClick={() => setPersonalize(true)}>{t('Mes centres d’intérêt')}</Button>
           </div>
         </Card>
         <Card>

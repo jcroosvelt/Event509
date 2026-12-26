@@ -3,7 +3,7 @@ import { listEvents } from '@/services/api';
 import type { CategoryId } from '@/types';
 import { countryOfEvent, EMPTY_PROFILE, nearestKnownCity, proximityTier, tasteScore, tasteWeights, type Place } from '@/data/countries';
 
-const at = (country: string, city = ''): Place => ({ country, city, manual: true });
+const at = (country: string, city = ''): Place => ({ country, city });
 const ids = async (place: Place, profile = EMPTY_PROFILE) => (await listEvents({ sort: 'near', place, profile })).map((e) => e.id);
 
 describe('événements près de l’utilisateur', () => {

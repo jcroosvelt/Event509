@@ -81,11 +81,6 @@ interface AppState {
   setCurrency: (c: DisplayCurrency) => void;
   /** Position de l'utilisateur (pays, ville) : les événements proches passent en premier. */
   place: Place;
-  /** Choisie à la main (n'est plus remplacée par la détection) ou détectée. */
-  setPlace: (p: Pick<Place, 'country' | 'city'>, manual?: boolean) => void;
-  /** Cherche la position réelle (GPS, avec l'autorisation de l'utilisateur) ; renvoie false si elle n'a pas pu être trouvée. */
-  locate: () => Promise<boolean>;
-  /** Centres d'intérêt choisis (catégories). */
   tastes: string[];
   setTastes: (c: string[]) => void;
   /** Goûts de l'utilisateur : choix, favoris, billets achetés, événements consultés. */
@@ -317,35 +312,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [setUser, setTickets, setOrders]);
 
-  const setPlace = useCallback((p: Pick<Place, 'country' | 'city'>, manual = true) => setPlaceState({ country: p.country, city: p.city, manual }), [setPlaceState]);
-
-  /** Cherche la position réelle (GPS, avec l'autorisation de l'utilisateur) ; true si une ville connue a été trouvée. */
-  const locate = useCallback(async () => {
-    const g = await locateByGps();
-    if (!g) return false;
-    setPlaceState({ ...g, manual: false });
-    return true;
-  }, [setPlaceState]);
-
-  // Au démarrage : GPS si l'autorisation est déjà accordée (aucune fenêtre à afficher), sinon pays de la connexion.
-  // Un lieu choisi à la main n'est jamais remplacé. La démonstration garde un classement stable (Haïti).
+  // Lieu détecté automatiquement, jamais choisi par la personne : pays de la connexion, puis position du téléphone (le
+  // navigateur demande l'autorisation). La démonstration garde un classement stable (Haïti) tant que le GPS n'est pas autorisé.
   useEffect(() => {
-    if (DEMO || place.manual) return;
     let alive = true;
     void (async () => {
-      try {
+      if (DEMO) {
         const perm = 'geolocation' as PermissionName;
-        const st = await navigator.permissions?.query({ name: perm });
-        if (st?.state === 'granted') {
-          const g = await locateByGps();
-          if (g && alive) return setPlaceState({ ...g, manual: false });
-        }
-      } catch {
-        /* autorisations non lisibles : on passe au pays de la connexion */
+        const st = await navigator.permissions?.query({ name: perm }).catch(() => null);
+        if (st?.state !== 'granted') return;
+      } else {
+        const d = await detectPlace();
+        if (d && alive) setPlaceState((cur) => ({ country: d.country, city: d.city || (cur.country === d.country ? cur.city : '') }));
       }
-      const d = await detectPlace();
-      if (!d || !alive) return;
-      setPlaceState((cur) => (cur.manual ? cur : { country: d.country, city: d.city || (cur.country === d.country ? cur.city : ''), manual: false }));
+      const g = await locateByGps();
+      if (g && alive) setPlaceState(g);
     })();
     return () => {
       alive = false;
@@ -365,7 +346,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       lang, setLang, t, currency, setCurrency, theme, setTheme,
-      place, setPlace, locate, tastes, setTastes, profile,
+      place, tastes, setTastes, profile,
       recordView: (id) => setViewed((v) => [id, ...v.filter((x) => x !== id)].slice(0, 30)),
       user, login, startSession, refresh: sync, logout,
       updateUser: (patch) => {
@@ -418,7 +399,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       booting,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, currency, theme, place, setPlace, locate, tastes, profile, user, booting, login, startSession, logout, favorites, reminders, follows, tickets, orders, notifications, offlineScans, referral, toasts, toast, dismissToast],
+    [lang, t, currency, theme, place, tastes, profile, user, booting, login, startSession, logout, favorites, reminders, follows, tickets, orders, notifications, offlineScans, referral, toasts, toast, dismissToast],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
